@@ -153,7 +153,8 @@ export function exploreScreen(rules: Rules, controller: PlayController): Screen 
         renderStats();
       };
 
-      root.addEventListener("click", async (e) => {
+      // On the page, not on root: root outlives this screen, so a listener there adds up per visit.
+      root.querySelector(".page.explore")!.addEventListener("click", async (e) => {
         const action = (e.target as HTMLElement).closest<HTMLElement>("[data-action]")?.dataset.action;
         if (action === "toggle") {
           if (explorer.config.on) await explorer.stop();

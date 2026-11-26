@@ -159,7 +159,9 @@ export function progressScreen(controller: PlayController): Screen {
         filter = v || null;
         render();
       });
-      root.addEventListener("click", (e) => {
+      // On the page, not on root: root outlives this screen, and a listener there would add up
+      // with every visit, opening one dialog per visit.
+      $(".page.progress").addEventListener("click", (e) => {
         const action = (e.target as Element).closest<HTMLElement>("[data-action]")?.dataset.action;
         if (selected !== null && (action === "white" || action === "black")) play(selected, action === "white" ? "w" : "b");
         else if (action === "random") {
