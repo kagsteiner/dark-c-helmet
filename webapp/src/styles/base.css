@@ -12,6 +12,16 @@ body {
   height: 100%;
 }
 
+/* No double-tap zoom anywhere: on iOS two quick taps on the board (a piece, then its target)
+   otherwise zoom or scroll the page and swallow the second tap. Pinch zoom still works.
+   Set on every element: iOS does not always apply an ancestor's value (absolutely positioned
+   layers, scrolling boxes). Class rules (the board's "none") still win. */
+html,
+body,
+body * {
+  touch-action: manipulation;
+}
+
 body {
   background: var(--bg);
   color: var(--text);

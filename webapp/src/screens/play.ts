@@ -14,6 +14,7 @@ import { icons } from "../ui/icons.ts";
 import { MoveInput } from "../ui/move-input.ts";
 import { settings } from "../settings.ts";
 import type { Screen } from "../ui/shell.ts";
+import { scrollIntoContainer } from "../ui/scroll.ts";
 import "../styles/play.css";
 
 /** How long an achievement pop-up stays (its CSS animation has the same length). */
@@ -323,7 +324,7 @@ export function playScreen(controller: PlayController, engineStatus: () => strin
         }
         const lastMove = list.querySelector("li:last-child .move:last-child");
         lastMove?.classList.add("current");
-        lastMove?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        scrollIntoContainer(lastMove); // the move list only, never the page
       };
 
       const renderClocks = () => {

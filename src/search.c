@@ -17,9 +17,25 @@
 #define NOMINMAX
 #include <windows.h>
 typedef HANDLE ThreadHandle;
+typedef SRWLOCK Lock;
+typedef CONDITION_VARIABLE Cond;
+#define LOCK_INIT SRWLOCK_INIT
+#define COND_INIT CONDITION_VARIABLE_INIT
+#define lock_acquire(l) AcquireSRWLockExclusive(l)
+#define lock_release(l) ReleaseSRWLockExclusive(l)
+#define cond_wait(c, l) SleepConditionVariableSRW((c), (l), INFINITE, 0)
+#define cond_broadcast(c) WakeAllConditionVariable(c)
 #else
 #include <pthread.h>
 typedef pthread_t ThreadHandle;
+typedef pthread_mutex_t Lock;
+typedef pthread_cond_t Cond;
+#define LOCK_INIT PTHREAD_MUTEX_INITIALIZER
+#define COND_INIT PTHREAD_COND_INITIALIZER
+#define lock_acquire(l) pthread_mutex_lock(l)
+#define lock_release(l) pthread_mutex_unlock(l)
+#define cond_wait(c, l) pthread_cond_wait((c), (l))
+#define cond_broadcast(c) pthread_cond_broadcast(c)
 #endif
 
 int g_move_overhead = 20;
@@ -113,9 +129,12 @@ void search_clear(void) {
     }
 }
 
+static void pool_stop(void);
+
 void search_set_threads(int n) {
     if (n < 1) n = 1;
     if (n > MAX_THREADS) n = MAX_THREADS;
+    if (n != thread_count) pool_stop();  // the helpers belong to the old count
     thread_count = n;
     search_clear();
 }
@@ -846,14 +865,43 @@ static void iterative_deepening(SearchThread* t, int max_depth) {
 
 static int helper_max_depth;
 
+// Helper threads live from the first search until the thread count changes: between searches
+// they wait for the next one. (Starting threads for every search costs little natively, but in
+// the browser each thread is a Web Worker, and a game review runs thousands of tiny searches;
+// on iOS a thread start now and then never completed, and the search waited for it forever.)
+static Lock pool_lock = LOCK_INIT;
+static Cond pool_wake = COND_INIT;  // a new search (or quit) for the helpers
+static Cond pool_idle = COND_INIT;  // the last helper has finished its search
+static ThreadHandle pool_handles[MAX_THREADS];
+static int pool_size = 1;           // threads[1..pool_size-1] have a running helper
+static unsigned pool_generation;    // counts searches handed to the helpers
+static unsigned pool_born;          // pool_generation when the helpers were started
+static int pool_busy;               // helpers still searching
+static int pool_quit;
+
+static void helper_loop(SearchThread* t) {
+    lock_acquire(&pool_lock);
+    unsigned seen = pool_born;  // not pool_generation: the first search may already be waiting
+    for (;;) {
+        while (pool_generation == seen && !pool_quit) cond_wait(&pool_wake, &pool_lock);
+        if (pool_quit) break;
+        seen = pool_generation;
+        lock_release(&pool_lock);
+        iterative_deepening(t, helper_max_depth);
+        lock_acquire(&pool_lock);
+        if (--pool_busy == 0) cond_broadcast(&pool_idle);
+    }
+    lock_release(&pool_lock);
+}
+
 #ifdef _WIN32
 static DWORD WINAPI helper_main(LPVOID arg) {
-    iterative_deepening((SearchThread*)arg, helper_max_depth);
+    helper_loop((SearchThread*)arg);
     return 0;
 }
 #else
 static void* helper_main(void* arg) {
-    iterative_deepening((SearchThread*)arg, helper_max_depth);
+    helper_loop((SearchThread*)arg);
     return NULL;
 }
 #endif
@@ -878,6 +926,27 @@ static void thread_join(ThreadHandle h) {
 #else
     pthread_join(h, NULL);
 #endif
+}
+
+// Ends all helpers (they are idle: no search is running).
+static void pool_stop(void) {
+    if (pool_size <= 1) return;
+    lock_acquire(&pool_lock);
+    pool_quit = 1;
+    cond_broadcast(&pool_wake);
+    lock_release(&pool_lock);
+    for (int i = 1; i < pool_size; ++i) thread_join(pool_handles[i]);
+    pool_quit = 0;
+    pool_size = 1;
+}
+
+// Starts helpers for threads[1..thread_count-1] (once: they stay for later searches).
+static void pool_ensure(void) {
+    if (pool_size == thread_count) return;
+    pool_stop();
+    pool_born = pool_generation;
+    for (int i = 1; i < thread_count; ++i) thread_start(&pool_handles[i], &threads[i]);
+    pool_size = thread_count;
 }
 
 SearchResult search_run(const Position* pos, const SearchLimits* limits, int silent, int (*poll_stop)(void)) {
@@ -918,11 +987,21 @@ SearchResult search_run(const Position* pos, const SearchLimits* limits, int sil
     int max_depth = limits->depth > 0 ? limits->depth : MAX_PLY - 8;
     helper_max_depth = MAX_PLY - 8;  // helpers run until the main thread stops them
 
-    ThreadHandle handles[MAX_THREADS];
-    for (int i = 1; i < thread_count; ++i) thread_start(&handles[i], &threads[i]);
+    pool_ensure();
+    if (thread_count > 1) {
+        lock_acquire(&pool_lock);
+        pool_busy = thread_count - 1;
+        pool_generation++;
+        cond_broadcast(&pool_wake);
+        lock_release(&pool_lock);
+    }
     iterative_deepening(main_thread, max_depth);
     stop_all = 1;
-    for (int i = 1; i < thread_count; ++i) thread_join(handles[i]);
+    if (thread_count > 1) {
+        lock_acquire(&pool_lock);
+        while (pool_busy > 0) cond_wait(&pool_idle, &pool_lock);
+        lock_release(&pool_lock);
+    }
 
     SearchResult result = main_thread->result;
     result.nodes = total_nodes();

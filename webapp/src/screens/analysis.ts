@@ -18,6 +18,7 @@ import { icons } from "../ui/icons.ts";
 import { MoveInput } from "../ui/move-input.ts";
 import { settings } from "../settings.ts";
 import type { Screen } from "../ui/shell.ts";
+import { scrollIntoContainer } from "../ui/scroll.ts";
 import "../styles/play.css";
 import "../styles/analysis.css";
 
@@ -333,7 +334,7 @@ export function analysisScreen(rules: Rules, controller: PlayController, engineS
           }
           list.append(li);
         }
-        list.querySelector(".current")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        scrollIntoContainer(list.querySelector(".current")); // the move list only, never the page
       };
 
       const renderReview = () => {

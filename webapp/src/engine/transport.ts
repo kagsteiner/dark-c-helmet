@@ -6,6 +6,8 @@ export interface EngineTransport {
   readonly canStop: boolean;
   send(line: string): void;
   onLine(handler: (line: string) => void): void;
+  /** Called when the engine has failed after it started (crashed, worker error). */
+  onFail?: () => void;
   close(): void;
 }
 
@@ -28,6 +30,7 @@ export type ProgressHandler = (loaded: number, total: number) => void;
 /** The WebAssembly engine, running in a Web Worker. */
 export class WasmEngineTransport implements EngineTransport {
   readonly canStop: boolean;
+  onFail?: () => void;
   private handlers: ((line: string) => void)[] = [];
   private worker: Worker;
 
@@ -36,6 +39,14 @@ export class WasmEngineTransport implements EngineTransport {
     this.canStop = threaded;
     worker.addEventListener("message", (e: MessageEvent<WorkerMessage>) => {
       if (e.data.type === "line") for (const h of this.handlers) h(e.data.line);
+      else if (e.data.type === "error") {
+        console.warn("engine failed:", e.data.message);
+        this.onFail?.();
+      }
+    });
+    worker.addEventListener("error", (e) => {
+      console.warn("engine worker failed:", e.message);
+      this.onFail?.();
     });
   }
 
@@ -85,5 +96,6 @@ export class WasmEngineTransport implements EngineTransport {
   close(): void {
     this.worker.terminate();
     this.handlers = [];
+    this.onFail = undefined;
   }
 }

@@ -7,6 +7,7 @@
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
+  -webkit-touch-callout: none;
   container-type: inline-size;
 }
 

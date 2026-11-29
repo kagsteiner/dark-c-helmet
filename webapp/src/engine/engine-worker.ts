@@ -13,6 +13,7 @@ interface EngineModule {
 
 type EngineFactory = (options: {
   print: (line: string) => void;
+  onAbort: (what: unknown) => void;
   printErr: (line: string) => void;
   locateFile: (path: string) => string;
   instantiateWasm: (
@@ -61,6 +62,9 @@ self.onmessage = async (e: MessageEvent) => {
       const module = await WebAssembly.compile(bytes);
       engine = await (factoryModule.default as EngineFactory)({
         print: (line) => self.postMessage({ type: "line", line }),
+        // A crash in the engine (or one of its threads): without this the app would wait for
+        // its answer forever.
+        onAbort: (what) => self.postMessage({ type: "error", message: `engine aborted: ${String(what)}` }),
         printErr: (line) => console.warn("engine:", line),
         locateFile: (path) => dir + path,
         instantiateWasm: (imports, receive) => {

@@ -70,6 +70,11 @@ export class Board {
     this.el.addEventListener("pointermove", (e) => this.onPointerMove(e));
     this.el.addEventListener("pointerup", (e) => this.onPointerUp(e));
     this.el.addEventListener("pointercancel", () => this.cancelDrag());
+    // iOS sometimes swallows a pointerup (a tap taken for a gesture); losing the capture
+    // without one must not leave a drag hanging. After a normal pointerup there is none left.
+    this.el.addEventListener("lostpointercapture", (e) => {
+      if (this.drag?.pointer === e.pointerId) this.cancelDrag();
+    });
     this.el.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 

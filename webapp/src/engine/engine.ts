@@ -7,6 +7,9 @@ import { WasmEngineTransport, threadsAvailable, type EngineTransport, type Progr
 const NPS_KEY = "engine-nps";
 const HANDSHAKE_MS = 10_000;
 const WARMUP_MS = 15_000; // a 1.5 s search
+/** A search limited by time or nodes that has not answered this long after it should have is
+ *  taken as stuck: the engine is restarted and the search run once more. */
+const STALL_GRACE_MS = 10_000;
 
 function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -91,6 +94,21 @@ interface Running {
   totals: { nodes: number; time: number } | null;
   onInfo?: (info: SearchInfo) => void;
   done: Promise<SearchResult>;
+  /** Watchdog of a limited search (see STALL_GRACE_MS). */
+  watchdog?: ReturnType<typeof setTimeout>;
+}
+
+/** How long a search with these limits may take at most, or null (no limit: infinite, clock
+ *  times, depth). `nps`: the engine's speed estimate (0: unknown). */
+export function searchDeadline(limits: SearchLimits, nps: number, threads: number): number | null {
+  if (limits.infinite) return null;
+  if (limits.movetime !== undefined) return limits.movetime + STALL_GRACE_MS;
+  if (limits.nodes !== undefined) {
+    // "go nodes" counts the main thread's nodes; nps counts all threads.
+    const ms = (limits.nodes * Math.max(1, threads) * 1000) / (nps > 0 ? nps : 100_000);
+    return 3 * ms + STALL_GRACE_MS;
+  }
+  return null;
 }
 
 export class Engine {
@@ -105,6 +123,8 @@ export class Engine {
   private module?: string;
   private running: Running | null = null;
   private waiters: { prefix: string; resolve: (line: string) => void }[] = [];
+  /** Options of another module (the human player's profile), sent again after a restart. */
+  private moduleSetup: string[] = [];
 
   private constructor(transport: EngineTransport, options: EngineOptions, onProgress?: ProgressHandler, module?: string) {
     this.transport = transport;
@@ -140,8 +160,8 @@ export class Engine {
       engine.close();
       throw err;
     }
-    engine.transport.send(`setoption name Profile value ${profile}`);
-    engine.transport.send(`setoption name Seed value ${Math.floor(Math.random() * 2 ** 31)}`);
+    engine.moduleSetup = [`setoption name Profile value ${profile}`, `setoption name Seed value ${Math.floor(Math.random() * 2 ** 31)}`];
+    for (const line of engine.moduleSetup) engine.transport.send(line);
     return engine;
   }
 
@@ -202,6 +222,7 @@ export class Engine {
     } else if (line.startsWith("bestmove") && this.running) {
       const r = this.running;
       this.running = null;
+      clearTimeout(r.watchdog);
       const move = line.split(/\s+/)[1];
       const nodes = r.totals?.nodes ?? r.info?.nodes ?? 0;
       const time = r.totals?.time ?? r.info?.time ?? 0;
@@ -224,6 +245,23 @@ export class Engine {
     onInfo?: (info: SearchInfo) => void,
     measure = true,
   ): Promise<SearchResult> {
+    const first = await this.searchOnce(pos, limits, onInfo, measure);
+    if (first !== "stalled") return first;
+    console.warn("engine: a search did not finish, restarting the engine");
+    await this.restart();
+    const second = await this.searchOnce(pos, limits, onInfo, measure);
+    if (second !== "stalled") return second;
+    console.warn("engine: the search did not finish again, giving up on it");
+    await this.restart();
+    return { bestmove: null, info: null, nodes: 0, time: 0 };
+  }
+
+  private async searchOnce(
+    pos: EnginePosition,
+    limits: SearchLimits,
+    onInfo: ((info: SearchInfo) => void) | undefined,
+    measure: boolean,
+  ): Promise<SearchResult | "stalled"> {
     await this.stop();
     this.transport.send(`setoption name UCI_Chess960 value ${pos.chess960}`);
     const moves = pos.moves.length ? " moves " + pos.moves.join(" ") : "";
@@ -234,9 +272,44 @@ export class Engine {
       .join(" ");
     let resolve!: (r: SearchResult) => void;
     const done = new Promise<SearchResult>((r) => (resolve = r));
-    this.running = { measure, resolve, info: null, totals: null, onInfo, done };
+    let stalled!: () => void;
+    const stall = new Promise<"stalled">((r) => (stalled = () => r("stalled")));
+    const running: Running = { measure, resolve, info: null, totals: null, onInfo, done };
+    this.running = running;
+    const deadline = searchDeadline(limits, this.nps, this.options.threads);
+    if (deadline !== null) {
+      let left = deadline;
+      let last = performance.now();
+      const check = () => {
+        // Time with the page hidden does not count: the browser may pause the worker then.
+        const now = performance.now();
+        if (document.visibilityState === "visible") left -= now - last;
+        last = now;
+        if (this.running !== running) return;
+        if (left > 0) running.watchdog = setTimeout(check, Math.min(left, 1000));
+        else stalled();
+      };
+      running.watchdog = setTimeout(check, Math.min(left, 1000));
+    }
+    this.transport.onFail = () => {
+      if (this.running === running) stalled();
+    };
     this.transport.send(`go ${go}`);
-    return done;
+    return Promise.race([done, stall]);
+  }
+
+  /** A new engine in place of the current one (stuck or crashed): the running search, if any,
+   *  is dropped without an answer; the hash table is lost. */
+  private async restart(): Promise<void> {
+    const r = this.running;
+    if (r) clearTimeout(r.watchdog);
+    this.running = null;
+    const threaded = this.transport.canStop;
+    this.transport.close();
+    this.waiters = [];
+    this.transport = await WasmEngineTransport.create(threaded, this.onProgress, this.module);
+    await withTimeout(this.handshake(), HANDSHAKE_MS, "the engine did not answer");
+    if (this.module) for (const line of this.moduleSetup) this.transport.send(line);
   }
 
   /** Stops the running search (if any) and waits until the engine is idle. */
@@ -245,19 +318,27 @@ export class Engine {
     if (!r) return;
     if (this.canStop) {
       this.transport.send("stop");
-      await r.done;
+      // A stuck engine does not answer "stop" either: then a new one.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const answered = await Promise.race([
+        r.done.then(() => true),
+        new Promise<boolean>((res) => (timer = setTimeout(() => res(false), STALL_GRACE_MS))),
+      ]);
+      clearTimeout(timer);
+      if (!answered && this.running === r) {
+        console.warn("engine: no answer to stop, restarting the engine");
+        await this.restart();
+        r.resolve({ bestmove: null, info: r.info, nodes: r.info?.nodes ?? 0, time: r.info?.time ?? 0 });
+      }
       return;
     }
     // Single-threaded: restart the engine.
-    this.running = null;
-    this.transport.close();
-    this.transport = await WasmEngineTransport.create(false, this.onProgress, this.module);
-    this.waiters = [];
-    await this.handshake();
+    await this.restart();
     r.resolve({ bestmove: null, info: r.info, nodes: r.info?.nodes ?? 0, time: r.info?.time ?? 0 });
   }
 
   close(): void {
+    if (this.running) clearTimeout(this.running.watchdog);
     this.running = null;
     this.waiters = [];
     this.transport.close();
