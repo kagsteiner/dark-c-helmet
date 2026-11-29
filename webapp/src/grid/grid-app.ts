@@ -26,7 +26,7 @@ import { overMarks, squarePos, underMarks } from "./marks.ts";
 import { describeWin, forcingEnd, type LineMove } from "./threat-text.ts";
 import { normalSan, parsePgn, writePgn, type Annotation, type PgnMove } from "./pgn.ts";
 import {
-  assess, MOVE_MARK_NAG, MOVE_MARK_TITLE, MOVE_MARKS, POS_MARK_NAG, POS_MARK_TITLE, POS_MARKS, scoreText, scoreValue, walk,
+  assess, branchPoint, MOVE_MARK_NAG, MOVE_MARK_TITLE, MOVE_MARKS, POS_MARK_NAG, POS_MARK_TITLE, POS_MARKS, scoreText, scoreValue, walk,
   whiteScore, type Ghost, type GNode, type MoveMark, type Origin, type PosMark, type Score,
 } from "./tree.ts";
 import "./grid.css";
@@ -385,6 +385,7 @@ export async function mountGrid(
           <div class="ag-assess"></div>
           <div class="ag-threat"></div>
         </div>
+        <div class="ag-next"></div>
         <div class="ag-vars">
           <p class="ag-phone-note small muted">On a phone the grid is left out: the board, and your lines
             as moves. Play moves on the board, ◀ takes you back. A larger screen shows the whole grid.</p>
@@ -449,6 +450,12 @@ export async function mountGrid(
           <p>Right-click a board for more: needs attention, make main line, hide the line from
             there on, delete. A hidden line shows as one small board, the end of the line, with the
             lines branching off it added up (+N); click it to show the line again.</p>
+          <p>"Make main line" works from any board of a side line: the line moves one level up,
+            where it branches off. Click again to move it further, up to the main line from the
+            start.</p>
+          <p>When a position has more than one move after it, "Moves from here" under the large
+            board lists them all (main line first, with the engine's evaluation); point at one to
+            see it as an arrow, click it to go there.</p>
         </details>
       </aside>
     </main>
@@ -755,7 +762,9 @@ export async function mountGrid(
     $<HTMLButtonElement>(".ag-back").disabled = !n.parent;
     $<HTMLButtonElement>(".ag-fwd").disabled = !n.children.length;
     $<HTMLButtonElement>(".ag-delete").disabled = !n.parent;
-    $<HTMLButtonElement>(".ag-main-line").disabled = !n.parent || n.parent.children[0] === n;
+    const mainBtn = $<HTMLButtonElement>(".ag-main-line");
+    mainBtn.disabled = !branchPoint(n);
+    mainBtn.title = mainLineTitle(n);
     const sug = $<HTMLButtonElement>(".ag-suggest");
     sug.hidden = !engineOn;
     sug.disabled = !engine || n.state !== "ongoing" || suggesting;
@@ -777,8 +786,73 @@ export async function mountGrid(
     });
     $(".ag-notes").innerHTML = locked ? "" : [...lost, ...fx.notes].map((t) => `<li>${t}</li>`).join("");
     drawVars(n);
+    drawNext(n, legal);
     drawSuggestions();
   }
+
+  // ---- The moves from here: a list under the large board (tablets and computers) ----
+
+  /** What the buttons of the list stand for: a board, or the folded engine line of `n`. */
+  let nextItems: { node: GNode | null; uci: string }[] = [];
+  let nextLegal: { uci: string; from: number; to: number }[] = [];
+
+  /** The continuations of `n` as one row of buttons (main line first, then the others, then a
+   *  folded engine line), when there is more than one: in a large tree their boards lie far
+   *  apart in the grid. A click selects the board (the grid scrolls to it). */
+  function drawNext(n: GNode, legal: { uci: string; from: number; to: number }[]): void {
+    nextLegal = legal;
+    nextItems = n.children.map((c) => ({ node: c, uci: c.uci! }));
+    const g = locked ? null : n.ghost;
+    if (g && !n.children.some((c) => c.uci === g.ucis[0])) nextItems.push({ node: null, uci: g.ucis[0] });
+    const box = $(".ag-next");
+    if (nextItems.length < 2) {
+      box.innerHTML = "";
+      return;
+    }
+    const esc = (t: string) => t.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
+    const buttons = nextItems.map((it, i) => {
+      const c = it.node;
+      if (!c) {
+        // The folded engine line: its first move ("12. Nc5 ..." → "Nc5").
+        const first = g!.text.split(" ")[1] ?? "";
+        return `<button class="ag-var ag-next-ghost" data-i="${i}" title="Engine line (folded): ${esc(g!.text)}">${esc(first)} <span class="muted">⋯</span></button>`;
+      }
+      const parts = [`${c.san}${c.moveMark ?? ""}`];
+      if (engineOn && c.analysed && c.state === "ongoing") parts.push(`<span class="muted numeric">${scoreText(c.score, c.state)}</span>`);
+      else if (c.state !== "ongoing") parts.push(`<span class="muted">${c.state === "checkmate" ? "#" : "½"}</span>`);
+      if (c.cut) parts.push(`<span class="muted" title="Not needed">✂</span>`);
+      if (c.hidden) parts.push(`<span class="muted">(hidden)</span>`);
+      const cls = ["ag-var", i === 0 ? "main" : "", c.cut ? "ag-next-cut" : ""].filter(Boolean).join(" ");
+      const title = i === 0 ? "The main line" : c.hidden ? "A hidden line: shows it again" : "";
+      return `<button class="${cls}" data-i="${i}"${title ? ` title="${title}"` : ""}>${parts.join(" ")}</button>`;
+    });
+    box.innerHTML = `<span class="ag-var-label muted">Moves from here:</span>` + buttons.join("");
+  }
+
+  function nextItemOf(e: Event): { node: GNode | null; uci: string } | undefined {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>(".ag-var");
+    return b ? nextItems[Number(b.dataset.i)] : undefined;
+  }
+
+  $(".ag-next").addEventListener("click", (e) => {
+    const it = nextItemOf(e);
+    if (!it) return;
+    board.setArrows(threatArrows);
+    if (it.node) select(it.node);
+    else unfold(selected, false); // the folded line's next move, as when it is played
+  });
+  // Hovering a move shows it as an arrow on the large board.
+  $(".ag-next").addEventListener("pointerover", (e) => {
+    const it = nextItemOf(e);
+    if (!it || (e as PointerEvent).pointerType === "touch") return;
+    const m = nextLegal.find((l) => l.uci === it.uci);
+    board.setArrows(m ? [{ from: m.from, to: m.to }] : threatArrows);
+  });
+  $(".ag-next").addEventListener("pointerout", (e) => {
+    const to = (e as PointerEvent).relatedTarget as Element | null;
+    if (to?.closest?.(".ag-next .ag-var")) return; // straight onto the next button
+    board.setArrows(threatArrows);
+  });
 
   // ---- The lines as moves: on a phone, in place of the grid (CSS shows them there only) ----
 
@@ -843,13 +917,24 @@ export async function mountGrid(
     draw();
   }
 
+  /** Moves `n`'s line one level up: where it branches off, it becomes the first move (as if
+   *  done from the line's first move). Again and again, until it is the main line from the
+   *  start. The selection stays where it is. */
   function makeMainLine(n: GNode): void {
-    const p = n.parent;
-    if (!p) return;
-    p.children.splice(p.children.indexOf(n), 1);
-    p.children.unshift(n);
+    const b = branchPoint(n);
+    const p = b?.parent;
+    if (!b || !p) return;
+    p.children.splice(p.children.indexOf(b), 1);
+    p.children.unshift(b);
     persist();
+    revealSelectedOnDraw = true;
     draw();
+  }
+
+  /** "Makes 12… Nc5 the main line", or "" when `n` is on the main line already. */
+  function mainLineTitle(n: GNode): string {
+    const b = branchPoint(n);
+    return b ? `Makes ${b.moveNo} ${b.san} the main line` : "";
   }
 
   function deleteFrom(n: GNode): void {
@@ -909,10 +994,11 @@ export async function mountGrid(
 
   function openMenu(n: GNode, kind: "board" | "hidden" | "ghost", x: number, y: number): void {
     closeMenu();
-    const item = (text: string, run: () => void, opts: { disabled?: boolean; danger?: boolean; check?: boolean } = {}) => {
+    const item = (text: string, run: () => void, opts: { disabled?: boolean; danger?: boolean; check?: boolean; title?: string } = {}) => {
       const b = document.createElement("button");
       b.setAttribute("role", "menuitem");
       b.textContent = text;
+      if (opts.title) b.title = opts.title;
       if (opts.check !== undefined) {
         const c = document.createElement("span");
         c.className = "check";
@@ -933,7 +1019,7 @@ export async function mountGrid(
       panelTop();
       item("Needs attention", () => toggleAttention(n), { check: n.attention });
       item("Not needed", () => toggleCut(n), { check: !!n.cut, disabled: !n.parent });
-      item("Make main line", () => makeMainLine(n), { disabled: !n.parent || n.parent.children[0] === n });
+      item("Make main line", () => makeMainLine(n), { disabled: !branchPoint(n), title: mainLineTitle(n) });
       item(branches(n) ? "Hide lines" : "Hide line", () => hideLine(n), { disabled: !n.parent });
       line();
       item("Delete from here…", () => deleteFrom(n), { disabled: !n.parent, danger: true });
@@ -942,7 +1028,7 @@ export async function mountGrid(
         showLine(n);
         panelTop();
       });
-      item("Make main line", () => makeMainLine(n), { disabled: !n.parent || n.parent.children[0] === n });
+      item("Make main line", () => makeMainLine(n), { disabled: !branchPoint(n), title: mainLineTitle(n) });
       line();
       item("Delete from here…", () => deleteFrom(n), { disabled: !n.parent, danger: true });
     } else {
@@ -1382,10 +1468,14 @@ export async function mountGrid(
     return name.charCodeAt(0) - 97 + (name.charCodeAt(1) - 49) * 8;
   }
 
+  /** The threat's arrow on the large board (put back after a move of the list is hovered). */
+  let threatArrows: { from: number; to: number }[] = [];
+
   /** The threat line under the large board, and its red arrow. */
   function drawThreat(n: GNode, inCheck: boolean): void {
     const box = $(".ag-threat");
     box.className = "ag-threat";
+    threatArrows = [];
     board.setArrows([]);
     if (!engineOn || n.state !== "ongoing" || inCheck) {
       box.textContent = "";
@@ -1402,7 +1492,8 @@ export async function mountGrid(
       return;
     }
     const t = n.threat;
-    board.setArrows([{ from: t.from, to: t.to }]);
+    threatArrows = [{ from: t.from, to: t.to }];
+    board.setArrows(threatArrows);
     const what = t.mate ? `mate in ${t.mate}` : t.win;
     box.innerHTML = "";
     const strong = document.createElement("strong");

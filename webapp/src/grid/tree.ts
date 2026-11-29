@@ -191,6 +191,14 @@ export function hiddenLine(n: GNode, ghosts = true): { end: GNode; plies: number
   return { end, plies, branches };
 }
 
+/** The board that "make main line" moves up for `n`: the nearest one on the way back from
+ *  `n` (itself included) that is not its parent's first child, i.e. where `n`'s line branches
+ *  off. Null when `n` is on the main line from the start. */
+export function branchPoint(n: GNode): GNode | null {
+  for (let p = n; p.parent; p = p.parent) if (p.parent.children[0] !== p) return p;
+  return null;
+}
+
 export function walk(n: GNode, f: (n: GNode) => void): void {
   f(n);
   for (const c of n.children) walk(c, f);

@@ -4,7 +4,7 @@ import { placementFromFen } from "../chess/fen.ts";
 import { features } from "./features.ts";
 import { normalSan, parsePgn, writePgn } from "./pgn.ts";
 import { describeWin, forcingEnd } from "./threat-text.ts";
-import { assess, barFraction, chosenLine, hiddenLine, layout, type GNode } from "./tree.ts";
+import { assess, barFraction, branchPoint, chosenLine, hiddenLine, layout, type GNode } from "./tree.ts";
 
 let id = 0;
 function node(parent: GNode | null, san = "x", fen = ""): GNode {
@@ -264,4 +264,32 @@ test("assess: a move marked not needed is left out (a cutoff by hand)", () => {
   // Everything cut: nothing to go on.
   good.cut = true;
   assert.equal(assess(root).get(root)!.mark, null);
+});
+
+test("branchPoint: where a line branches off, one level at a time", () => {
+  const root = node(null);
+  const a1 = node(root);
+  const a2 = node(a1);
+  assert.equal(branchPoint(root), null);
+  assert.equal(branchPoint(a2), null); // the main line
+  const b2 = node(a1); // side line from a1
+  const b3 = node(b2);
+  const c4 = node(b3);
+  const d4 = node(b3); // a side line of the side line
+  const d5 = node(d4);
+  assert.equal(branchPoint(b2), b2); // its first move
+  assert.equal(branchPoint(c4), b2);
+  assert.equal(branchPoint(d5), d4); // the nearest branch first
+  // Promoting as "make main line" does, until the line is the main line from the start.
+  const promote = (n: GNode) => {
+    const p = branchPoint(n)!;
+    p.parent!.children.splice(p.parent!.children.indexOf(p), 1);
+    p.parent!.children.unshift(p);
+  };
+  promote(d5);
+  assert.equal(branchPoint(d5), b2);
+  promote(d5);
+  assert.equal(branchPoint(d5), null);
+  assert.deepEqual([a1.children[0], b3.children[0]], [b2, d4]);
+  assert.equal(branchPoint(a2), a2); // the old main line is now the side line
 });

@@ -996,6 +996,37 @@
   border-color: var(--hairline);
 }
 
+/* ---- The moves from here (tablets and computers; phones have the lists above) ---- */
+
+.ag-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-1);
+  margin: var(--space-2) 0;
+}
+
+.ag-next:empty {
+  display: none;
+}
+
+.ag-next .ag-var {
+  border-color: var(--hairline);
+}
+
+.ag-next .ag-var:hover {
+  border-color: var(--accent);
+}
+
+.ag-next .ag-next-cut,
+.ag-next .ag-next-ghost {
+  opacity: 0.6;
+}
+
+.ag-next .ag-next-ghost {
+  border-style: dashed;
+}
+
 /* Phones (narrow, or short in landscape; same query as PHONE_QUERY in grid-app.ts): the grid
    and much of the bar are left out, the panel takes the whole width. */
 @media (max-width: 700px), (max-height: 500px) {
@@ -1008,7 +1039,8 @@
   .ag-expand,
   .ag-collapse,
   .ag-import,
-  .ag-export {
+  .ag-export,
+  .ag-next {
     display: none;
   }
 
