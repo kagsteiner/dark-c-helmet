@@ -74,11 +74,30 @@ export function moveNumber(fen: string): number {
   return Number(fen.split(" ")[5] ?? 1);
 }
 
+/** How the engine picks among its book moves (the "Engine's openings" choice of a new game). */
+export type OpeningStyle = "varied" | "sharp" | "strongest";
+
+/** The book moves the engine may play in this style (it picks one of them at random).
+ *  `varied`: the moves within BOOK_SPREAD_OPENING_CP of the best up to move
+ *  BOOK_SPREAD_OPENING_MOVES, within BOOK_SPREAD_CP later. `strongest`: only the best-scored
+ *  moves. `sharp`: among the moves within BOOK_SPREAD_OPENING_CP of the best (at every move),
+ *  the ones that leave the opponent the narrowest path (positions without a sharpness count as
+ *  robust). Used for games and for the book explorer alike. */
+export function bookCandidates(entries: BookEntry[], move: number, style: OpeningStyle, sharp?: SharpLookup): BookEntry[] {
+  if (!entries.length) return [];
+  const best = Math.max(...entries.map((e) => e.score));
+  if (style === "sharp" && sharp) {
+    const near = entries.filter((e) => e.score >= best - BOOK_SPREAD_OPENING_CP);
+    const narrowest = near.reduce((a, b) => (compareNarrowness(sharp(b), sharp(a)) < 0 ? b : a));
+    return near.filter((e) => compareNarrowness(sharp(e), sharp(narrowest)) === 0);
+  }
+  const spread = style === "strongest" ? 0 : move <= BOOK_SPREAD_OPENING_MOVES ? BOOK_SPREAD_OPENING_CP : BOOK_SPREAD_CP;
+  return entries.filter((e) => e.score >= best - spread);
+}
+
 /** Book move for a search of `budget` nodes at move `move`, or null. `random` in [0, 1).
- *  `strongest`: only the best-scored moves (a random one if several share the best score).
- *  `sharp`: the sharp opening style - among the moves within BOOK_SPREAD_OPENING_CP of the best
- *  (at every move), the one that leaves the opponent the narrowest path (a random one among
- *  equally narrow ones; positions without a sharpness count as robust). */
+ *  Only moves searched with at least BOOK_NODE_TOLERANCE of the budget count; among them
+ *  `bookCandidates` decides (`sharp` given: the sharp style, else `strongest` or varied). */
 export function chooseBookMove(
   entries: BookEntry[],
   budget: number,
@@ -88,17 +107,8 @@ export function chooseBookMove(
   sharp?: SharpLookup,
 ): BookEntry | null {
   const deep = entries.filter((e) => e.nodes >= budget * BOOK_NODE_TOLERANCE);
-  if (!deep.length) return null;
-  const best = Math.max(...deep.map((e) => e.score));
-  if (sharp) {
-    const near = deep.filter((e) => e.score >= best - BOOK_SPREAD_OPENING_CP);
-    const narrowest = near.reduce((a, b) => (compareNarrowness(sharp(b), sharp(a)) < 0 ? b : a));
-    const equal = near.filter((e) => compareNarrowness(sharp(e), sharp(narrowest)) === 0);
-    return equal[Math.floor(random * equal.length)];
-  }
-  const spread = strongest ? 0 : move <= BOOK_SPREAD_OPENING_MOVES ? BOOK_SPREAD_OPENING_CP : BOOK_SPREAD_CP;
-  const near = deep.filter((e) => e.score >= best - spread);
-  return near[Math.floor(random * near.length)];
+  const near = bookCandidates(deep, move, sharp ? "sharp" : strongest ? "strongest" : "varied", sharp);
+  return near.length ? near[Math.floor(random * near.length)] : null;
 }
 
 /** The entry to store for a new search result, given the existing entry for the same move. */

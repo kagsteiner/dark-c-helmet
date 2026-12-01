@@ -21,6 +21,12 @@ export async function sharpnessMany(keys: string[]): Promise<Map<string, SharpRe
   return out;
 }
 
+/** Every stored sharpness, by book key (empty if storage is unavailable). */
+export async function allSharpness(): Promise<Map<string, SharpRecord>> {
+  const list = await request<SharpRecord[]>(SHARP_STORE, "readonly", (s) => s.getAll()).catch(() => [] as SharpRecord[]);
+  return new Map(list.map((r) => [r.key, r]));
+}
+
 export async function sharpnessCount(): Promise<number> {
   return request<number>(SHARP_STORE, "readonly", (s) => s.count()).catch(() => 0);
 }

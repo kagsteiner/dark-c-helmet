@@ -36,7 +36,7 @@ startShell({
   setup: setupScreen(rules, controller),
   analysis: analysisScreen(rules, controller, () => engineStatus),
   progress: progressScreen(controller),
-  book: bookScreen(),
+  book: bookScreen(rules, controller),
   settings: settingsScreen(controller),
   explore: exploreScreen(rules, controller),
   grid: gridScreen(rules, controller, () => engineStatus),

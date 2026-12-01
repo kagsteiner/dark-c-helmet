@@ -409,7 +409,7 @@ to find). Code: `src/book/sharpness.ts`.
   candidate book move leads to (the human is on move there); within the usual margin the
   narrowest wins (smaller n, then larger gap), unknown positions count as robust. Standard chess
   only; Chess960 has no sharpness for now.
-- **Game review only.** Sharpness is shown nowhere else in the analysis screen. "Review"
+- **Game review and book explorer.** Sharpness is shown nowhere else in the analysis screen. "Review"
   measures the positions of the side at the bottom of the board (the human in a game against
   the engine): from the book where it has them, else in the review's own time per position:
   30 % for the evaluation search (best move and score, which also drive the marks), 70 % for
@@ -424,6 +424,47 @@ to find). Code: `src/book/sharpness.ts`.
   link between narrow positions and mistakes is built in (in a position with one good move,
   most moves are mistakes); the split still tells missed only-moves (calculation) from spoiled
   quiet positions.
+
+### Book explorer
+
+The Book screen opens on the explorer (#/book); export, merge and the master book are under
+"Manage" (#/book?manage). It shows the local book only (master book and own games together).
+
+- **Graph.** `src/book/book-graph.ts` builds the positions reachable from a start position
+  through book moves, breadth first and in small steps (the standard tree, about 40,000
+  positions, takes about a second in the background). A position reached by several move
+  orders is one position; its rows are marked ⇄ and the card names the other move order.
+- **Tree (tablet and desktop).** One row per move, best first for the side to move: move,
+  evaluation from White's side, search effort (bar, log scale of nodes from 100 thousand to
+  1 billion), how many book positions follow, marks and the opening name where it changes.
+  Click selects (and opens the moves below), the triangle or a second click closes; arrow keys
+  move through the tree. The board shows the position before the selected move with that move
+  as an arrow and the other book moves faint ("Position after the move" switches); hovering a
+  row previews it.
+- **Marks and filters use the game's rules** (`bookCandidates` in `book-logic.ts`, the same
+  function `chooseBookMove` uses): ★ the "Strongest" choice, ◆ another move the engine may
+  play with "Varied" openings, ⚡ the "Sharp" choice when it leaves at most 3 good replies,
+  ?! more than a pawn behind the best, "new" leaves named theory. The filters All / Varied /
+  Sharp / Strongest show exactly the moves the engine may play in that style. Unlike a game,
+  the explorer ignores the node budget (a move searched with fewer than half the planned
+  nodes is not played in a slower game); the effort bar shows it instead.
+- **Opening names** from the Lichess opening list (github.com/lichess-org/chess-openings,
+  CC0), converted by `tools/opening-names.ts` into `public/opening-names.json` (position →
+  ECO and name, about 3,900 positions, 60 KB compressed), loaded when the explorer opens.
+  Looked up by position, so transpositions get their names. Above the board: ECO and the name
+  as a path (Sicilian Defense › Alapin Variation › Barmen Defense), each part jumps back to
+  where it began, and "Left named theory with …" when the line goes on past the last name.
+  Search finds names the book contains. Standard chess only.
+- **Leaving theory and Surprises.** A move leaves named theory when a name is at or after the
+  position before it and none at or after the position after it (in the book). Surprises:
+  such moves the engine may play with "Varied" openings, or that are its "Sharp" choice, but
+  not its strongest; earliest first, then most deeply searched.
+- **Chess960.** A number field (518 = standard chess) shows that start position's book; most
+  have only their seed first moves.
+- **Phones.** No tree: the board (position after the line), the line so far (tap to go back)
+  and the moves from here as rows.
+- "Play from here" starts a new game from the position (without the book, like any game from
+  a set-up position), "Explore from here" opens it in the analysis grid.
 
 ### Sharing
 

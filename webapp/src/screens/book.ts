@@ -1,4 +1,8 @@
-// The Book screen: what the opening book holds, export to a file, merge a file, clear.
+// The Book screen: the opening explorer (#/book, see book-explorer.ts) and managing the book
+// (#/book?manage): what it holds, export to a file, merge a file or the master book, clear.
+import type { Rules } from "../chess/rules.ts";
+import type { PlayController } from "../play/controller.ts";
+import { mountBookExplorer } from "./book-explorer.ts";
 import { clearBook, exportBook, mergeBook, stats, type BookStats } from "../book/book.ts";
 import { describeMerge, fetchManifest, formatBytes, installedMaster, mergeMaster } from "../book/master.ts";
 import type { MasterManifest } from "../book/master-format.ts";
@@ -12,12 +16,29 @@ function formatNodes(n: number): string {
 
 const SOURCE_NAMES: Record<string, string> = { game: "games", analysis: "analysis", seed: "seed book" };
 
-export function bookScreen(): Screen {
+function tabs(manage: boolean): string {
+  return `<nav class="segmented book-tabs" aria-label="Book">
+      <a href="#/book"${manage ? "" : ' aria-current="page"'}>Explorer</a>
+      <a href="#/book?manage"${manage ? ' aria-current="page"' : ""}>Manage</a>
+    </nav>`;
+}
+
+export function bookScreen(rules: Rules, controller: PlayController): Screen {
   return {
     mount(root) {
+      if (!location.hash.includes("?manage")) {
+        root.innerHTML = `
+          <section class="page book-wide">
+            <h1 class="title">Opening book</h1>
+            ${tabs(false)}
+            <div class="book-explorer"></div>
+          </section>`;
+        return mountBookExplorer(root.querySelector<HTMLElement>(".book-explorer")!, rules, controller);
+      }
       root.innerHTML = `
         <section class="page book">
           <h1 class="title">Opening book</h1>
+          ${tabs(true)}
           <p class="muted">The engine learns openings from its own searches. In a game it plays a book move
             when the book has one that was searched at least as long as it would search now; among
             moves within 0.1 pawns of each other it picks one at random. Positions up to move 20 of

@@ -34,6 +34,8 @@ export interface Highlights {
 export interface Arrow {
   from: number;
   to: number;
+  /** Drawn lighter: one of several candidates, not the move in question. */
+  faint?: boolean;
 }
 
 const DRAG_THRESHOLD = 4; // px before a press becomes a drag
@@ -278,7 +280,7 @@ export class Board {
       line.setAttribute("y1", String(y1));
       line.setAttribute("x2", String(x2));
       line.setAttribute("y2", String(y2));
-      line.setAttribute("class", "arrow");
+      line.setAttribute("class", a.faint ? "arrow faint" : "arrow");
       line.setAttribute("marker-end", "url(#arrowhead)");
       svg.append(line);
     }
