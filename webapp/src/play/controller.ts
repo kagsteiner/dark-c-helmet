@@ -1,5 +1,6 @@
 // A game against the engine: whose turn it is, engine moves, clocks, undo, hint, evaluation,
 // the star, resignation and saving. Lives as long as the app; the Play screen renders it.
+import { moveNumber } from "../book/book-logic.ts";
 import { bookMove, record } from "../book/book.ts";
 import { Game, START_FEN } from "../chess/game.ts";
 import type { GameState, Rules } from "../chess/rules.ts";
@@ -27,7 +28,7 @@ export interface GameSetup {
   /** The engine picks the book move that leaves the human the narrowest path (standard chess). */
   sharpOpenings?: boolean;
   /** The opponent: Dark C. Helmet (default) or a human-like player of a rating band ("1300"),
-   *  which plays without the book and uses its whole move time. */
+   *  which uses its whole move time and the book only for its first moves (HUMAN_BOOK_PLIES). */
   humanProfile?: string;
   /** A game with odds (time control "odds"): takebacks that keep the star. */
   takebacks?: number;
@@ -36,6 +37,10 @@ export interface GameSetup {
 /** Name shown for the opponent of a game. */
 /** The strength the human-like profiles actually play at (calibration, human/README.md). */
 const HUMAN_RATING: Record<string, string> = { "1300": "1300", "1600": "1600" };
+
+/** How far into the game a human-like player still plays book moves (half moves from the
+ *  start, both sides counted): a 1600 player knows the first moves of common openings. */
+const HUMAN_BOOK_PLIES: Record<string, number> = { "1600": 8 };
 
 export function opponentName(setup: GameSetup): string {
   return setup.humanProfile ? `${HUMAN_RATING[setup.humanProfile] ?? setup.humanProfile} Elo player` : "Dark C. Helmet";
@@ -439,9 +444,13 @@ export class PlayController {
     if (token !== this.token) return;
     const humanLike = !!this.setup.humanProfile;
     // The book's move is used if it was searched at least as deeply as this search would be.
-    // The human-like player has no book.
-    const book =
-      !humanLike && engine.nps
+    // A human-like player uses it only for its first plies, any book move in the varied style
+    // (the depth of the entry does not matter to it: the book is stronger than it is anyway).
+    const ply = 2 * (moveNumber(this.game.fen()) - 1) + (this.game.turn() === "b" ? 1 : 0);
+    const humanBook = humanLike && ply < (HUMAN_BOOK_PLIES[this.setup.humanProfile!] ?? 0);
+    const book = humanBook
+      ? await bookMove(this.game, 0)
+      : !humanLike && engine.nps
         ? await bookMove(this.game, (engine.nps * this.budgetMs()) / 1000, this.setup.strongestOpenings, this.setup.sharpOpenings)
         : null;
     const fromBook = book?.uci ?? null;

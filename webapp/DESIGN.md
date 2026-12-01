@@ -371,6 +371,10 @@ games that began at a standard or Chess960 start position.
 3. Otherwise search. Then: if this move already has an entry with fewer nodes, replace it;
    otherwise add a new entry.
 
+The human-like players: the 1300 player never uses the book. The 1600 player plays book
+moves for the first 8 plies of the game (its own first 4 moves), varied, whatever the
+entry's depth; after that it searches like the 1300 player. Their searches are not recorded.
+
 Endless analysis that reaches a deeper search than the stored one also writes an entry.
 
 **Known limitation (deliberate, 2026-11-17):** the 50% rule compares entries of different
