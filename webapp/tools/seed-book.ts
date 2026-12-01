@@ -13,6 +13,7 @@
 //
 // Usage (from webapp/, after `npm run engine`):
 //   node tools/seed-book.ts --out ~/chess-data/seed-standard.json
+//   node tools/seed-book.ts --out ~/chess-data/seed-e4a6.json --line "1. e4 a6" --widths 4,3,3,2,2,2
 //   node tools/seed-book.ts --out ~/chess-data/seed-960.json --variant chess960 --positions all \
 //        --widths 2,2,2,2 --max-move 10
 // Options:
@@ -31,6 +32,8 @@
 //   --hours H            stop by itself after H hours (like Ctrl-C once), e.g. 1.5
 //   --include FILE       opening lines always explored (standard only; default
 //                        tools/openings.txt, "none" for none)
+//   --line MOVES         standard only: explore only below this line, e.g. "1. e4 a6" or
+//                        "e2e4 a7a6" (SAN or UCI); --widths then count from the end of the line
 // Ctrl-C once: finish the running searches, save, stop. Twice: save and stop at once.
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -84,10 +87,12 @@ const opts = {
   engine: args.get("engine") ?? fileURLToPath(new URL("../../bin/darkhelmet", import.meta.url)),
   hours: num("hours", 0),
   include: args.get("include") ?? fileURLToPath(new URL("openings.txt", import.meta.url)),
+  line: args.get("line") ?? "",
 };
 const stateFile = out + ".state.json";
 
 function roots(): string[] {
+  if (opts.line && opts.variant !== "standard") throw new Error("--line works with the standard variant only");
   if (opts.variant === "standard") return [START_FEN];
   if (opts.variant !== "chess960") throw new Error("--variant must be standard or chess960");
   const p = opts.positions;
@@ -276,6 +281,23 @@ function loadIncludes(): void {
   console.log(`${lines} opening lines from ${opts.include}`);
 }
 
+/** --line as UCI moves from the start (accepts SAN with or without move numbers, or UCI). */
+function parseLine(text: string): string[] {
+  const g = new Game(rules, START_FEN, true);
+  const path: string[] = [];
+  for (const token of text.split(/\s+/)) {
+    const want = token.replace(/^\d+\.+/, "").replace(/[+#!?]+$/, "");
+    if (!want) continue;
+    const legal = g.legalMoves();
+    const m = legal.find((x) => x.uci === want || san(x, legal).replace(/[+#]$/, "") === want);
+    if (!m) throw new Error(`--line: "${want}" is not a legal move after "${path.join(" ")}"`);
+    path.push(m.uci);
+    g.play(m.uci);
+  }
+  return path;
+}
+const linePath = opts.line ? parseLine(opts.line) : [];
+
 /** The deep search result of a position, if it has been searched. */
 function deepResultOf(key: string, game: Game): DeepResult | null {
   const best = tree.get(key)?.[0];
@@ -323,7 +345,7 @@ async function expand(engine: UciEngine, task: Task, game: Game): Promise<{ expl
   const name = bookMoveName(best);
   const result: DeepResult = { nodes: deep.nodes, depth: deep.depth, score: deep.score, net: engine.net, build: engine.name };
   addEntry({ id: key + " " + name, key, move: name, ...result, source: "seed", date: Date.now() });
-  const width = opts.widths[task.path.length] ?? 1;
+  const width = opts.widths[task.path.length - linePath.length] ?? 1;
   const explore = [best.uci];
   if (width > 1 && legal.length > 1) {
     // Probe every move: the score after it, from the mover's side.
@@ -403,7 +425,7 @@ function report(): void {
 function estimate(): number {
   let total = 0,
     level = 1;
-  for (let ply = 0; ply <= 2 * opts.maxMove - 1; ply++) {
+  for (let ply = 0; ply <= 2 * opts.maxMove - 1 - linePath.length; ply++) {
     total += level;
     level *= opts.widths[ply] ?? 1;
   }
@@ -416,14 +438,18 @@ load();
 loadIncludes();
 const startRoots = roots();
 for (const root of startRoots) {
-  const key = bookKey(root);
+  // With --line: start after the line; its last move gets its entry from that position's search.
+  const before = gameAt({ root, path: linePath.slice(0, -1) });
+  const last = linePath.length ? before.legalMoves().find((m) => m.uci === linePath[linePath.length - 1]) : undefined;
+  const parent = last && { key: bookKey(before.fen()), move: bookMoveName(last) };
+  const key = bookKey(gameAt({ root, path: linePath }).fen());
   if (!seen.has(key)) {
     seen.add(key);
-    queue.push({ root, path: [] });
+    queue.push({ root, path: linePath, parent });
   }
 }
 console.log(
-  `Seed book: ${opts.variant}, ${startRoots.length} start position(s), widths ${opts.widths.join(",")}, ` +
+  `Seed book: ${opts.variant}, ${startRoots.length} start position(s)${linePath.length ? `, below ${opts.line}` : ""}, widths ${opts.widths.join(",")}, ` +
     `${opts.nodes.toLocaleString("en")} nodes per move, ${opts.workers} engines. ` +
     `At most ~${estimate().toLocaleString("en")} positions (fewer with transpositions and forced lines). ` +
     `${entries.size} book moves loaded from ${out}.`,
