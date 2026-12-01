@@ -467,7 +467,9 @@ The Book screen opens on the explorer (#/book); export, merge and the master boo
 - **Phones.** No tree: the board (position after the line), the line so far (tap to go back)
   and the moves from here as rows.
 - "Play from here" starts a new game from the position (without the book, like any game from
-  a set-up position), "Explore from here" opens it in the analysis grid.
+  a set-up position), "Explore from here" opens it in the analysis grid: standard chess as a new exploration
+  from the start position with the line as its main line and the last board selected (so deep
+  searches there teach the book, which needs the line from the start), Chess960 as the position.
 
 ### Sharing
 

@@ -331,7 +331,15 @@ export async function mountGrid(
   const params = new URLSearchParams(location.hash.split("?")[1] ?? "");
   const fromFen = params.get("fen");
   const forGame = params.get("game");
-  if (forGame) {
+  const fromLine = params.get("line");
+  if (fromLine !== null) {
+    // "Explore from here" in the book explorer: standard chess from the start position with the
+    // line as the main line and its last board selected, so deep searches teach the book.
+    history.replaceState(null, "", "#/grid");
+    const moves = fromLine.split(/\s+/).filter(Boolean);
+    startNew(START_FEN, false, params.get("name") || `${today()}, move ${Math.floor(moves.length / 2) + 1}`);
+    selected = addLine(root!, moves, "seed"); // root: set by startNew
+  } else if (forGame) {
     // "Think in the grid" on the game screen: the analysis of that game.
     history.replaceState(null, "", "#/grid");
     const mine = (await listAnalyses()).find((a) => a.game === forGame) ?? null;

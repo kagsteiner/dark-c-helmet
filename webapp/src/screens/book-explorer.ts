@@ -4,12 +4,12 @@
 // "Book explorer".
 import { allEntries } from "../book/book.ts";
 import { BookGraph, effortShare, formatWhiteScore, surprises, walk, type BookMove, type BookPosition, type MoveFilter } from "../book/book-graph.ts";
-import type { BookEntry } from "../book/book-logic.ts";
+import { bookMoveName, type BookEntry } from "../book/book-logic.ts";
 import { newNamePart, openingNames, type OpeningName } from "../book/opening-names.ts";
 import { allSharpness } from "../book/sharpness-store.ts";
 import { chess960Fen } from "../chess/chess960.ts";
 import { placementFromFen } from "../chess/fen.ts";
-import { START_FEN } from "../chess/game.ts";
+import { Game, START_FEN } from "../chess/game.ts";
 import type { Rules } from "../chess/rules.ts";
 import { san } from "../chess/san.ts";
 import type { PlayController } from "../play/controller.ts";
@@ -504,7 +504,20 @@ export function mountBookExplorer(root: HTMLElement, rules: Rules, controller: P
       const ps = positions();
       const fen = ps[ps.length - 1].fen;
       const chess960 = state.start !== STANDARD;
-      if (action === "explore") location.hash = `#/grid?fen=${encodeURIComponent(fen)}${chess960 ? "&chess960=1" : ""}`;
+      if (action === "explore") {
+        if (chess960) location.hash = `#/grid?fen=${encodeURIComponent(fen)}&chess960=1`;
+        else {
+          // The whole line from the start: deep searches in the grid then teach the book.
+          const game = new Game(rules, START_FEN, false);
+          const ucis = state.line.map((move) => {
+            const m = game.legalMoves().find((x) => bookMoveName(x) === move)!;
+            game.play(m.uci);
+            return m.uci;
+          });
+          const name = nameOf(ps)?.name.name;
+          location.hash = `#/grid?${new URLSearchParams({ line: ucis.join(" "), ...(name ? { name } : {}) })}`;
+        }
+      }
       else {
         const setup = await chooseNewGame({ startFen: fen, chess960 });
         if (!setup) return;
