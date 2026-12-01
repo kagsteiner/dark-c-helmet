@@ -249,16 +249,15 @@ export function mountBookExplorer(root: HTMLElement, rules: Rules, controller: P
       </div>`;
   };
 
-  /** Moves shown for a position: those passing the filter, plus the one on the selected line. */
-  const shownMoves = (p: BookPosition, line: string[]) => {
-    const moves = graph!.movesOf(p.key, state.filter);
-    const lineStr = line.join(" ");
-    const sel = state.line.length > line.length && state.line.slice(0, line.length).join(" ") === lineStr ? state.line[line.length] : null;
-    if (sel && !moves.some((m) => m.entry.move === sel)) {
-      const m = p.moves.find((x) => x.entry.move === sel);
-      if (m) return [...moves, m];
-    }
-    return moves;
+  /** Moves shown for a position: those passing the filter. */
+  const shownMoves = (p: BookPosition) => graph!.movesOf(p.key, state.filter);
+
+  /** The part of a line whose every move passes the filter. */
+  const filteredPrefix = (line: string[]) => {
+    const ps = walk(graph!, line);
+    let n = 0;
+    while (n < ps.length - 1 && shownMoves(ps[n]).some((m) => m.entry.move === line[n])) n++;
+    return line.slice(0, n);
   };
 
   const drawTree = () => {
@@ -267,7 +266,7 @@ export function mountBookExplorer(root: HTMLElement, rules: Rules, controller: P
     const visit = (p: BookPosition, line: string[], depth: number, lastName: OpeningName | null) => {
       if (depth > 60) return;
       deepest = Math.max(deepest, depth);
-      const moves = shownMoves(p, line);
+      const moves = shownMoves(p);
       if (!moves.length) return;
       out.push(`<ul role="group">`);
       for (const m of moves) {
@@ -472,6 +471,12 @@ export function mountBookExplorer(root: HTMLElement, rules: Rules, controller: P
   // --- actions ---------------------------------------------------------------------------
   /** Selects a line and opens the tree along it. */
   const select = (line: string[], expand = true) => {
+    // A line from search, Surprises or a transposition the filter hides: show all moves, so
+    // that it does not look like one of the engine's choices.
+    if (graph && filteredPrefix(line).length < line.length) {
+      state.filter = "all";
+      $<HTMLInputElement>('[name="filter"][value="all"]').checked = true;
+    }
     state.line = line;
     for (let i = 1; i < line.length; i++) state.expanded.add(line.slice(0, i).join(" "));
     if (expand && line.length) state.expanded.add(line.join(" "));
@@ -565,6 +570,8 @@ export function mountBookExplorer(root: HTMLElement, rules: Rules, controller: P
     const t = e.target as HTMLInputElement;
     if (t.name === "filter") {
       state.filter = t.value as MoveFilter;
+      // Moves the filter hides leave the selection, rather than looking like part of it.
+      if (graph) state.line = filteredPrefix(state.line);
       draw();
     } else if (t.name === "after") {
       state.after = t.checked;

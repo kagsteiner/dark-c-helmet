@@ -445,7 +445,10 @@ The Book screen opens on the explorer (#/book); export, merge and the master boo
   function `chooseBookMove` uses): ★ the "Strongest" choice, ◆ another move the engine may
   play with "Varied" openings, ⚡ the "Sharp" choice when it leaves at most 3 good replies,
   ?! more than a pawn behind the best, "new" leaves named theory. The filters All / Varied /
-  Sharp / Strongest show exactly the moves the engine may play in that style. Unlike a game,
+  Sharp / Strongest show exactly the moves the engine may play in that style; choosing one cuts
+  the selected line back to its moves that pass, and opening a line the filter hides (search,
+  Surprises, a transposition) switches to All, so a line never looks like the engine's choice
+  when it is not. Unlike a game,
   the explorer ignores the node budget (a move searched with fewer than half the planned
   nodes is not played in a slower game); the effort bar shows it instead.
 - **Opening names** from the Lichess opening list (github.com/lichess-org/chess-openings,
