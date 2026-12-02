@@ -378,18 +378,44 @@ export async function mountGrid(
   const fromFen = params.get("fen");
   const forGame = params.get("game");
   const fromLine = params.get("line");
-  if (fromLine !== null) {
-    // "Explore from here" in the book explorer: standard chess from the start position with the
-    // line as the main line and its last board selected, so deep searches teach the book.
-    history.replaceState(null, "", "#/grid");
-    const moves = fromLine.split(/\s+/).filter(Boolean);
-    startNew(START_FEN, false, params.get("name") || `${today()}, move ${Math.floor(moves.length / 2) + 1}`);
-    selected = addLine(root!, moves, "seed"); // root: set by startNew
-  } else if (forGame) {
-    // "Think in the grid" on the game screen: the analysis of that game.
+  const lineMoves = (fromLine ?? "").split(/\s+/).filter(Boolean);
+  const plyParam = params.get("ply");
+  /** The board after `ply` moves of the line handed over (its end without a ply). */
+  const alongLine = (): GNode => {
+    const k = plyParam === null ? lineMoves.length : Number(plyParam);
+    let n = root;
+    for (const u of lineMoves.slice(0, k)) {
+      const c = n.children.find((x) => x.uci === u);
+      if (!c) break;
+      n = c;
+    }
+    return n;
+  };
+  if (forGame) {
+    // "Think in the grid" on the game screen, or "Explore from here" on the Analysis screen: the
+    // analysis of that game. From Analysis also the moves tried there (a line of their own
+    // where they leave the game), with the move shown there selected.
     history.replaceState(null, "", "#/grid");
     const mine = (await listAnalyses()).find((a) => a.game === forGame) ?? null;
-    if (!openGame(forGame, mine) && (!last || !open(last))) sample();
+    if (openGame(forGame, mine)) {
+      if (lineMoves.length) {
+        addLine(root!, lineMoves, "user"); // root: set by openGame
+        selected = alongLine();
+        for (let p: GNode | null = selected; p; p = p.parent) p.hidden = false;
+      }
+    } else if (!last || !open(last)) sample();
+  } else if (fromLine !== null) {
+    // "Explore from here" in the book explorer (standard chess from the start position: deep
+    // searches teach the book), or on the Analysis screen for a position from Setup (fen): the
+    // line as the main line, its last board (or the one at ply) selected.
+    history.replaceState(null, "", "#/grid");
+    const start = fromFen ?? START_FEN;
+    const full = Number(start.split(" ")[5] ?? "1");
+    const name = params.get("name") || `${today()}, move ${fromFen ? full : Math.floor(lineMoves.length / 2) + 1}`;
+    if (startNew(start, params.get("chess960") === "1", name, params.get("black") === "1")) {
+      addLine(root!, lineMoves, "seed"); // root: set by startNew
+      selected = alongLine();
+    } else if (!last || !open(last)) sample();
   } else if (fromFen) {
     history.replaceState(null, "", "#/grid"); // a later visit opens the analysis again, not a new one
     const full = fromFen.split(" ")[5] ?? "1";
@@ -723,6 +749,7 @@ export async function mountGrid(
     drawPending = true;
     requestAnimationFrame(() => {
       drawPending = false;
+      if (!panelEl.isConnected) return; // the screen was left before this drawing
       grid.engineOn = engineOn;
       grid.hints = !locked;
       grid.played = playedNodes();

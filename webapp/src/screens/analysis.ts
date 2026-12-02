@@ -132,7 +132,7 @@ export function analysisScreen(rules: Rules, controller: PlayController, engineS
               <table class="an-narrow small" hidden></table>
             </div>
             <div class="an-explore">
-              <a class="btn-secondary" href="#/grid" title="A new exploration from this position: lines as rows of small boards">Explore from here</a>
+              <a class="btn-secondary" href="#/grid" title="Go deeper in Explore: the whole line, with this move selected (a game: its analysis there, the same as Think in the grid)">Explore from here</a>
             </div>
           </div>
         </section>`;
@@ -407,8 +407,16 @@ export function analysisScreen(rules: Rules, controller: PlayController, engineS
         renderMoves();
         renderEngine();
         renderReview();
-        $<HTMLAnchorElement>(".an-explore a").href =
-          `#/grid?fen=${encodeURIComponent(fen)}${line!.chess960 ? "&chess960=1" : ""}${orientation === "black" ? "&black=1" : ""}`;
+        // The whole line goes to Explore: a game into its analysis there (the moves tried here
+        // become a line of their own), a position from Setup into a new one; this move selected.
+        const l = line!;
+        const handOver: Record<string, string> = l.source === "game"
+          ? { game: controller.gameId, line: l.moves.join(" "), ply: String(cursor) }
+          : {
+            fen: l.startFen, ...(l.chess960 ? { chess960: "1" } : {}), ...(orientation === "black" ? { black: "1" } : {}),
+            line: l.moves.join(" "), ply: String(cursor),
+          };
+        $<HTMLAnchorElement>(".an-explore a").href = `#/grid?${new URLSearchParams(handOver)}`;
       };
 
       const arrowFor = (g: Game, uci: string) => {
