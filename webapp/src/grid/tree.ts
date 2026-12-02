@@ -88,6 +88,12 @@ export interface GNode {
   /** Marked "not needed" by the player (a cutoff by hand): the move is not worth analysing,
    *  because another move already settles the position. The marks before it leave it out. */
   cut?: boolean;
+  /** The review's mark for a move played in the game (kept apart from the player's). */
+  engineMark?: MoveMark | null;
+  /** Added by the review: the better move instead of a mistake ("Clear review" removes it). */
+  review?: boolean;
+  /** The review's better move (uci) instead of this one, when it marked it a mistake. */
+  engineBest?: string;
 }
 
 export interface Threat {

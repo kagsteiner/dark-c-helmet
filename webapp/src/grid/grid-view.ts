@@ -204,6 +204,13 @@ export class GridView {
       m.title = MOVE_MARK_TITLE[n.moveMark];
       move.append(m);
     }
+    if (n.engineMark && this.hints) {
+      const m = document.createElement("span");
+      m.className = "gc-engine-mark mm-" + markClass(n.engineMark);
+      m.textContent = n.engineMark;
+      m.title = "Review: " + MOVE_MARK_TITLE[n.engineMark];
+      move.append(m);
+    }
     label.append(move);
     if (a.mark) {
       const p = document.createElement("span");

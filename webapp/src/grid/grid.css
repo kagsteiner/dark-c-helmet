@@ -945,6 +945,40 @@
   border-radius: var(--radius);
 }
 
+/* The review of a finished game. */
+.ag-review {
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+}
+
+.ag-review-text {
+  margin: 0;
+}
+
+.ag-review-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: var(--space-2);
+}
+
+.ag-review-list:empty {
+  display: none;
+}
+
+/* The review's mark on a board: framed, so it is not taken for the player's own. */
+.gc-engine-mark {
+  margin-left: 3px;
+  padding: 0 2px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-size: 0.85em;
+  font-weight: var(--weight-strong);
+  line-height: 1.1;
+}
+
 .ag-game-text {
   margin: 0;
   font-size: var(--text-small);

@@ -28,6 +28,12 @@ export interface SavedNode {
   cut?: boolean;
   /** First prototype. */
   toCheck?: boolean;
+  /** The review's mark for a move played in the game. */
+  engineMark?: MoveMark;
+  /** Added by the review. */
+  review?: boolean;
+  /** The review's better move instead of this one. */
+  engineBest?: string;
 }
 
 export interface Analysis {
@@ -54,6 +60,8 @@ export interface Analysis {
   played?: number;
   /** A game: it is over, so the engine may review it. */
   over?: boolean;
+  /** A game: the engine reviewed it (seconds per position, moves reviewed). */
+  reviewed?: { seconds: number; plies: number };
   /** The game against the engine this analysis belongs to (correspondence with odds): the
    *  game's moves are its main line, and it stays locked while the game goes on. */
   game?: string;
