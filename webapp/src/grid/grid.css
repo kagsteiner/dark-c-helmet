@@ -902,6 +902,24 @@
   opacity: 0.4;
 }
 
+/* A move played in the game (a correspondence game): a bar under the move. */
+.gc.played .gc-move {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--accent);
+}
+
+.ag-kind {
+  width: auto;
+  min-height: 32px;
+}
+
+.ag-new-kind label,
+.ag-new-side label {
+  margin-right: var(--space-3);
+}
+
 .gc.cut .gc-move {
   text-decoration: line-through;
   color: var(--muted);

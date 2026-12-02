@@ -48,6 +48,8 @@ export class GridView {
   /** Computed hints: marks on the boards, extra material, folded engine lines. Off in a
    *  locked analysis (the player's own). */
   hints = true;
+  /** The boards of the moves played in the game (a correspondence game). */
+  played: Set<GNode> = new Set();
   private cb: GridCallbacks;
   private cache = new Map<string, { placement: Placement; fx: Features; hanging: number[] }>();
 
@@ -164,6 +166,7 @@ export class GridView {
     else if (path.has(n)) el.classList.add("on-path");
     if (n.attention) el.classList.add("attention");
     if (n.cut) el.classList.add("cut");
+    if (this.played.has(n)) el.classList.add("played");
 
     el.append(this.bar(n, a));
 

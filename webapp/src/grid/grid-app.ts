@@ -21,7 +21,7 @@ import { Board, pieceUrl } from "../ui/board.ts";
 import { MoveInput } from "../ui/move-input.ts";
 import { features } from "./features.ts";
 import { GridView, materialView } from "./grid-view.ts";
-import { currentAnalysis, deleteAnalysis, listAnalyses, newId, saveAnalysis, type Analysis, type SavedNode } from "./library.ts";
+import { currentAnalysis, deleteAnalysis, kindOf, listAnalyses, newId, saveAnalysis, type Analysis, type AnalysisKind, type SavedNode } from "./library.ts";
 import { overMarks, squarePos, underMarks } from "./marks.ts";
 import { describeWin, forcingEnd, type LineMove } from "./threat-text.ts";
 import { normalSan, parsePgn, writePgn, type Annotation, type PgnMove } from "./pgn.ts";
@@ -73,6 +73,11 @@ export async function mountGrid(
   // game): no engine and nothing computed is shown, only the player's own marks and comments.
   let engineOn = false;
   let locked = false;
+  /** An opening study, or a correspondence game: its first `played` plies of the main line are
+   *  the game's moves, and while it goes on (not `over`) it is locked. */
+  let kind: AnalysisKind = "study";
+  let played = 0;
+  let over = false;
   /** The game this analysis belongs to (correspondence against the engine), if any. */
   let gameOf: string | null = null;
   /** The board of the game's current position (in an analysis of the running game). */
@@ -220,9 +225,11 @@ export async function mountGrid(
     analysisId = a.id;
     analysisName = a.name;
     flipped = a.flipped ?? false;
-    locked = a.locked ?? false;
+    ({ kind, over } = kindOf(a));
+    locked = kind === "game" && !over;
     engineOn = !locked && (a.engineOn ?? false);
     gameOf = a.game ?? null;
+    played = a.played ?? (gameOf ? seedMainLine() : 0);
     gameNode = null;
     syncGame();
     revealOnDraw = true;
@@ -260,11 +267,34 @@ export async function mountGrid(
     }
     gameNode = n;
     selected = n;
+    played = n.ply;
     for (let p: GNode | null = n; p; p = p.parent) p.hidden = false;
-    if (gameRunning()) {
-      locked = true;
-      engineOn = false;
-    }
+    kind = "game";
+    over = !gameRunning();
+    locked = !over;
+    if (locked) engineOn = false;
+  }
+
+  /** Plies of the main line made of seed moves (the game's moves in an analysis saved before
+   *  `played`). */
+  function seedMainLine(): number {
+    let k = 0;
+    for (let n = root.children[0]; n?.origin === "seed"; n = n.children[0]) k++;
+    return k;
+  }
+
+  /** The boards of the moves played in the game (the start of the main line). */
+  function playedNodes(): Set<GNode> {
+    const set = new Set<GNode>();
+    if (kind !== "game") return set;
+    for (let n = root.children[0]; n && n.ply <= played; n = n.children[0]) set.add(n);
+    return set;
+  }
+
+  /** On the main line from the start. */
+  function onMainLine(n: GNode): boolean {
+    for (let p: GNode | null = n; p?.parent; p = p.parent) if (p.parent.children[0] !== p) return false;
+    return true;
   }
 
   /** The analysis of the game being played (made when first needed). */
@@ -273,14 +303,14 @@ export async function mountGrid(
     if (existing) return open(existing);
     const s = controller.setup;
     const date = new Date(controller.startedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-    if (!startNew(s.startFen, s.chess960, `Game vs Dark C. Helmet, ${date}`, s.human === "b")) return false;
+    if (!startNew(s.startFen, s.chess960, `Game vs Dark C. Helmet, ${date}`, s.human === "b", "game")) return false;
     analysisId = "game-" + id;
     gameOf = id;
     syncGame();
     return true;
   }
 
-  function startNew(fen: string, is960: boolean, name: string, blackBelow = false): boolean {
+  function startNew(fen: string, is960: boolean, name: string, blackBelow = false, k: AnalysisKind = "study"): boolean {
     const was = chess960;
     chess960 = is960;
     const r = makeRoot(fen);
@@ -294,7 +324,10 @@ export async function mountGrid(
     analysisName = name;
     flipped = blackBelow;
     engineOn = false;
-    locked = false;
+    kind = k;
+    played = 0;
+    over = false;
+    locked = k === "game";
     gameOf = null;
     gameNode = null;
     return true;
@@ -315,7 +348,7 @@ export async function mountGrid(
     walk(root, () => boards++);
     return {
       id: analysisId, name: analysisName, updated: Date.now(), fen: root.fen, chess960, tree: serialize(root), boards, flipped,
-      engineOn, locked, ...(gameOf ? { game: gameOf } : {}),
+      engineOn, locked, kind, ...(kind === "game" ? { played, over } : {}), ...(gameOf ? { game: gameOf } : {}),
     };
   }
 
@@ -370,6 +403,10 @@ export async function mountGrid(
       <button class="ag-collapse btn-secondary">Collapse all</button>
       <button class="ag-flip btn-icon" aria-label="Swap sides" title="Swap sides: Black or White at the bottom">${icons.flip}</button>
       <span class="ag-spacer"></span>
+      <select class="ag-kind" aria-label="Kind of analysis" title="An opening study, or a correspondence game you play">
+        <option value="study">Opening study</option>
+        <option value="game">Correspondence game</option>
+      </select>
       <span class="ag-engine muted"></span>
       <button class="ag-engine-toggle" role="switch"></button>
       <button class="ag-lock"></button>
@@ -443,10 +480,13 @@ export async function mountGrid(
           <p>A faded, dashed board is an engine line you added from the suggestions, still folded:
             its final position. Click it to unfold the whole line; click the "moves" sign on the
             connector to unfold one move at a time.</p>
-          <p>The engine setting is kept with each analysis; a new analysis starts with the engine
-          off. "Lock" makes an analysis your own (e.g. for a correspondence game): no engine, and
-          nothing computed is shown, no marks on the boards, no material, no notes, no engine
-          lines; only your own marks and comments. Unlocking asks first.</p>
+          <p>An analysis is an opening study or a correspondence game. In a study the engine is a
+          tool: switch it on when you like (a new study starts with it off). A game is your own
+          while it goes on: no engine, and nothing computed is shown, no marks on the boards, no
+          material, no notes, no engine lines; only your own marks and comments. The moves played
+          in the game are the start of the main line, drawn with a bar under the move (right-click
+          a board of the main line: "Played in the game"). When the game is over ("Game on" →
+          "Game over"), the engine can be switched on to review it.</p>
         <p>An orange frame marks a position that needs attention; with the engine on it also gets a
             deep search, as do moves you play yourself (✓ when done).</p>
           <p>Your position marks work backwards: a position whose lines after it all carry a mark
@@ -469,7 +509,14 @@ export async function mountGrid(
     </main>
     <dialog class="ag-dialog ag-new-dialog">
       <form method="dialog">
-        <p><strong>New exploration</strong></p>
+        <p><strong>New analysis</strong></p>
+        <p class="ag-new-kind">
+          <label><input type="radio" name="ag-kind" value="study" checked /> Opening study</label>
+          <label><input type="radio" name="ag-kind" value="game" /> Correspondence game</label></p>
+        <p class="ag-new-kind-note small muted"></p>
+        <p class="ag-new-side" hidden>I play
+          <label><input type="radio" name="ag-side" value="w" checked /> White</label>
+          <label><input type="radio" name="ag-side" value="b" /> Black</label></p>
         <p><input class="ag-new-name" type="text" placeholder="Name" /></p>
         <p><textarea class="ag-fen" rows="3" spellcheck="false" placeholder="Empty: the start position. Or paste a FEN or a PGN."></textarea></p>
         <p><label><input class="ag-960" type="checkbox" /> Chess960 start position</label>
@@ -647,6 +694,7 @@ export async function mountGrid(
       drawPending = false;
       grid.engineOn = engineOn;
       grid.hints = !locked;
+      grid.played = playedNodes();
       grid.flipped = flipped;
       grid.render(root, selected);
       if (revealOnDraw) {
@@ -738,6 +786,7 @@ export async function mountGrid(
     else if (!a.own && a.mark && n.state === "ongoing") note = `${a.mark} follows from your marks on the lines after it.`;
     if (n.attention && a.mark) note = (note ? note + " " : "") + "Needs attention: counts for nothing before it until you remove the mark.";
     if (n.cut) note = "Not needed: the marks before it leave this move out.";
+    if (playedNodes().has(n)) note = "Played in the game." + (note ? " " + note : "");
     $(".ag-assess").textContent = note;
     let status = "";
     if (n.state !== "ongoing") status = n.state;
@@ -769,9 +818,10 @@ export async function mountGrid(
 
     $<HTMLButtonElement>(".ag-back").disabled = !n.parent;
     $<HTMLButtonElement>(".ag-fwd").disabled = !n.children.length;
-    $<HTMLButtonElement>(".ag-delete").disabled = !n.parent;
+    const inGame = playedNodes().has(n);
+    $<HTMLButtonElement>(".ag-delete").disabled = !n.parent || (inGame && !!gameOf);
     const mainBtn = $<HTMLButtonElement>(".ag-main-line");
-    mainBtn.disabled = !branchPoint(n);
+    mainBtn.disabled = !canMainLine(n);
     mainBtn.title = mainLineTitle(n);
     const sug = $<HTMLButtonElement>(".ag-suggest");
     sug.hidden = !engineOn;
@@ -931,7 +981,7 @@ export async function mountGrid(
   function makeMainLine(n: GNode): void {
     const b = branchPoint(n);
     const p = b?.parent;
-    if (!b || !p) return;
+    if (!b || !p || demotesGame(n)) return;
     p.children.splice(p.children.indexOf(b), 1);
     p.children.unshift(b);
     persist();
@@ -942,15 +992,40 @@ export async function mountGrid(
   /** "Makes 12… Nc5 the main line", or "" when `n` is on the main line already. */
   function mainLineTitle(n: GNode): string {
     const b = branchPoint(n);
+    if (b && demotesGame(n)) return `${b.parent!.children[0].moveNo} ${b.parent!.children[0].san} was played in the game: it stays the main line`;
     return b ? `Makes ${b.moveNo} ${b.san} the main line` : "";
+  }
+
+  /** "Make main line" would push a move played in the game off the main line. */
+  function demotesGame(n: GNode): boolean {
+    const b = branchPoint(n);
+    return !!b?.parent && playedNodes().has(b.parent.children[0]);
+  }
+
+  /** "Make main line" is possible for `n`. */
+  function canMainLine(n: GNode): boolean {
+    return !!branchPoint(n) && !demotesGame(n);
+  }
+
+  /** Marks the main line up to `n` as played in the game, or (for a played board) the game
+   *  as played only up to the move before it. */
+  function togglePlayed(n: GNode): void {
+    if (kind !== "game" || gameOf || !n.parent || !onMainLine(n)) return;
+    played = playedNodes().has(n) ? n.ply - 1 : n.ply;
+    persist();
+    draw();
   }
 
   function deleteFrom(n: GNode): void {
     const p = n.parent;
     if (!p) return;
+    const inGame = playedNodes().has(n);
+    if (inGame && gameOf) return; // the game in the app decides its moves
     let count = 0;
     walk(n, () => count++);
-    if (!confirm(`Delete ${n.moveNo} ${n.san} and ${count - 1} board${count === 2 ? "" : "s"} after it?`)) return;
+    const what = `Delete ${n.moveNo} ${n.san} and ${count - 1} board${count === 2 ? "" : "s"} after it?`;
+    if (!confirm(inGame ? `${what} ${n.moveNo} ${n.san} was played in the game: the game is then marked as played up to the move before it.` : what)) return;
+    if (inGame) played = n.ply - 1;
     p.children.splice(p.children.indexOf(n), 1);
     persist();
     if (isIn(selected, n)) select(p);
@@ -1000,7 +1075,7 @@ export async function mountGrid(
     menu.replaceChildren();
   }
 
-  function openMenu(n: GNode, kind: "board" | "hidden" | "ghost", x: number, y: number): void {
+  function openMenu(n: GNode, where: "board" | "hidden" | "ghost", x: number, y: number): void {
     closeMenu();
     const item = (text: string, run: () => void, opts: { disabled?: boolean; danger?: boolean; check?: boolean; title?: string } = {}) => {
       const b = document.createElement("button");
@@ -1022,21 +1097,32 @@ export async function mountGrid(
       menu.append(b);
     };
     const line = () => menu.append(document.createElement("hr"));
-    if (kind === "board") {
+    if (where === "board") {
       select(n);
       panelTop();
       item("Needs attention", () => toggleAttention(n), { check: n.attention });
       item("Not needed", () => toggleCut(n), { check: !!n.cut, disabled: !n.parent });
-      item("Make main line", () => makeMainLine(n), { disabled: !branchPoint(n), title: mainLineTitle(n) });
+      item("Make main line", () => makeMainLine(n), { disabled: !canMainLine(n), title: mainLineTitle(n) });
       item(branches(n) ? "Hide lines" : "Hide line", () => hideLine(n), { disabled: !n.parent });
+      if (kind === "game") {
+        item("Played in the game", () => togglePlayed(n), {
+          check: playedNodes().has(n),
+          disabled: !!gameOf || !n.parent || !onMainLine(n),
+          title: gameOf
+            ? "The game in the app sets the moves played"
+            : onMainLine(n)
+              ? "The game has reached this move (the main line up to here is the game)"
+              : "Only moves of the main line can be played in the game",
+        });
+      }
       line();
-      item("Delete from here…", () => deleteFrom(n), { disabled: !n.parent, danger: true });
-    } else if (kind === "hidden") {
+      item("Delete from here…", () => deleteFrom(n), { disabled: !n.parent || (!!gameOf && playedNodes().has(n)), danger: true });
+    } else if (where === "hidden") {
       item(branches(n) ? "Show lines" : "Show line", () => {
         showLine(n);
         panelTop();
       });
-      item("Make main line", () => makeMainLine(n), { disabled: !branchPoint(n), title: mainLineTitle(n) });
+      item("Make main line", () => makeMainLine(n), { disabled: !canMainLine(n), title: mainLineTitle(n) });
       line();
       item("Delete from here…", () => deleteFrom(n), { disabled: !n.parent, danger: true });
     } else {
@@ -1171,6 +1257,8 @@ export async function mountGrid(
 
   const newDialog = $<HTMLDialogElement>(".ag-new-dialog");
   $(".ag-new").addEventListener("click", () => {
+    app.querySelector<HTMLInputElement>('input[name="ag-kind"][value="study"]')!.checked = true;
+    newKindChanged();
     $<HTMLInputElement>(".ag-new-name").value = `Exploration ${today()}`;
     $<HTMLTextAreaElement>(".ag-fen").value = "";
     $<HTMLInputElement>(".ag-960").checked = false;
@@ -1179,13 +1267,30 @@ export async function mountGrid(
     newDialog.returnValue = "";
     newDialog.showModal();
   });
+  /** The kind picked in the New dialog. */
+  function newKind(): AnalysisKind {
+    return app.querySelector<HTMLInputElement>('input[name="ag-kind"]:checked')?.value === "game" ? "game" : "study";
+  }
+  function newKindChanged(): void {
+    const k = newKind();
+    $(".ag-new-side").hidden = k !== "game";
+    $(".ag-new-kind-note").textContent = k === "game"
+      ? "Your own analysis of a game you play: no engine until the game is over. A pasted PGN's moves are the game so far."
+      : "Openings and ideas, with the engine when you want it.";
+    const name = $<HTMLInputElement>(".ag-new-name");
+    if (/^(Exploration|Game) /.test(name.value)) name.value = `${k === "game" ? "Game" : "Exploration"} ${today()}`;
+  }
+  app.querySelectorAll('input[name="ag-kind"]').forEach((r) => r.addEventListener("change", newKindChanged));
+
   newDialog.addEventListener("close", async () => {
     if (newDialog.returnValue !== "ok" && newDialog.returnValue !== "sample") return;
     persistNow();
     if (newDialog.returnValue === "sample") sample();
     else {
       const text = $<HTMLTextAreaElement>(".ag-fen").value.trim();
-      const name = $<HTMLInputElement>(".ag-new-name").value.trim() || `Exploration ${today()}`;
+      const k = newKind();
+      const name = $<HTMLInputElement>(".ag-new-name").value.trim() || `${k === "game" ? "Game" : "Exploration"} ${today()}`;
+      const blackBelow = k === "game" && app.querySelector<HTMLInputElement>('input[name="ag-side"]:checked')?.value === "b";
       const is960 = $<HTMLInputElement>(".ag-960").checked;
       const again = (error: string) => {
         $(".ag-fen-error").textContent = error;
@@ -1193,7 +1298,7 @@ export async function mountGrid(
         newDialog.showModal();
       };
       if (looksLikePgn(text)) {
-        if (!(await importPgn(text, name))) again("This PGN starts from a position that is not legal.");
+        if (!(await importPgn(text, name, k, blackBelow))) again("This PGN starts from a position that is not legal.");
         return;
       }
       let fen = text || START_FEN;
@@ -1203,7 +1308,7 @@ export async function mountGrid(
         if (!Number.isInteger(k) || k < 0 || k > 959) return again("Chess960 positions are numbered 0 to 959.");
         fen = chess960Fen(k);
       }
-      if (!startNew(fen, is960, name)) return again("That FEN is not a legal position.");
+      if (!startNew(fen, is960, name, blackBelow, k)) return again("That FEN is not a legal position.");
     }
     await switched();
   });
@@ -1254,7 +1359,10 @@ export async function mountGrid(
       name.textContent = a.name + (a.id === analysisId ? " (open)" : "");
       const meta = document.createElement("div");
       meta.className = "muted";
-      const engineNote = a.locked ? " · locked: own analysis, no engine" : a.engineOn ? " · engine on" : "";
+      const k = kindOf(a);
+      const engineNote = k.kind === "game"
+        ? k.over ? " · game, over" + (a.engineOn ? ", engine on" : "") : " · game, going on: no engine"
+        : a.engineOn ? " · engine on" : "";
       meta.textContent = `${a.boards} board${a.boards === 1 ? "" : "s"}${a.chess960 ? ", Chess960" : ""}${engineNote} · ${new Date(a.updated).toLocaleString()}`;
       info.append(name, meta);
       li.append(thumbnail(a));
@@ -1341,12 +1449,12 @@ export async function mountGrid(
 
   /** A new exploration from a PGN (its variations become lines). False if it does not start
    *  from a legal position. */
-  async function importPgn(text: string, fallbackName: string): Promise<boolean> {
+  async function importPgn(text: string, fallbackName: string, k: AnalysisKind = "study", blackBelow = false): Promise<boolean> {
     const game = parsePgn(text);
     const fen = game.tags.FEN || START_FEN;
     const is960 = /960|fischer/i.test(game.tags.Variant ?? "");
     const name = game.tags.Event && game.tags.Event !== "?" ? game.tags.Event : fallbackName;
-    if (!startNew(fen, is960, name)) return false;
+    if (!startNew(fen, is960, name, blackBelow, k)) return false;
     let skipped = 0;
     readNotes(root, game.root);
     const build = (n: GNode, pm: PgnMove) => {
@@ -1365,6 +1473,7 @@ export async function mountGrid(
       }
     };
     build(root, game.root);
+    if (kind === "game") played = seedMainLine(); // the game so far
     await switched();
     if (skipped) alert(`${skipped} move${skipped > 1 ? "s" : ""} in this PGN could not be read and were left out (with what follows them).`);
     return true;
@@ -1412,16 +1521,26 @@ export async function mountGrid(
 
   const toggle = $(".ag-engine-toggle");
   const lockBtn = $<HTMLButtonElement>(".ag-lock");
+  const kindSel = $<HTMLSelectElement>(".ag-kind");
+  /** The game in the app this analysis belongs to is over there (it cannot go on again). */
+  const gameEnded = () => !!gameOf && controller.gameId === gameOf && !!controller.result;
   function drawEngineToggle(): void {
     toggle.hidden = locked;
+    kindSel.value = kind;
+    // A game that goes on cannot become a study: that would be a way round the lock.
+    kindSel.querySelector<HTMLOptionElement>('option[value="study"]')!.disabled = locked || !!gameOf;
+    kindSel.title = locked ? "A game that goes on stays a game. When it is over, it can become a study." : "An opening study, or a correspondence game you play";
+    lockBtn.hidden = kind !== "game";
     lockBtn.classList.toggle("on", locked);
-    lockBtn.textContent = locked ? "Locked: own analysis" : "Lock";
-    lockBtn.disabled = locked && gameRunning();
-    lockBtn.title = lockBtn.disabled
-      ? "Locked while your game against the engine goes on"
-      : locked
-        ? "No engine and no computed hints in this analysis. Click to unlock."
-        : "Lock this analysis as your own (e.g. a correspondence game): no engine, no computed hints";
+    lockBtn.textContent = locked ? "Game on: no engine" : "Game over";
+    lockBtn.disabled = gameRunning() || gameEnded();
+    lockBtn.title = gameRunning()
+      ? "Your game against the engine goes on: no engine, no computed hints"
+      : gameEnded()
+        ? "This game is over: the engine can review it"
+        : locked
+          ? "No engine and no computed hints while the game goes on. Click when the game is over."
+          : "The game is over: the engine can review it. Click if it goes on after all.";
     if (locked) $(".ag-engine").textContent = "";
     toggle.setAttribute("aria-checked", String(engineOn));
     toggle.textContent = engineOn ? "Engine on" : "Engine off";
@@ -1435,23 +1554,55 @@ export async function mountGrid(
     $(".ag-engine").textContent = "";
     suggestions = null;
   }
-  lockBtn.addEventListener("click", async () => {
-    if (locked && gameRunning()) return;
+  /** The game goes on (locked: no engine, no hints) or is over. */
+  async function setOver(o: boolean): Promise<void> {
+    over = o;
+    locked = !o;
     if (locked) {
-      const ok = confirm(
-        "Unlock this analysis? The engine and the computed hints (marks on the boards, threats, notes) can then be used " +
-          "again. For a game in which engines are not allowed, keep it locked.",
-      );
-      if (!ok) return;
-      locked = false; // the engine stays off until switched on
-    } else {
-      locked = true;
       engineOn = false;
       await engineOff();
     }
     persist();
     drawEngineToggle();
     draw();
+  }
+  lockBtn.addEventListener("click", async () => {
+    if (gameRunning() || gameEnded()) return;
+    if (locked) {
+      const ok = confirm(
+        "Is this game over? Then the engine and the computed hints (marks on the boards, threats, notes) can be used " +
+          "to review it. While a correspondence game goes on, engines are usually not allowed.",
+      );
+      if (ok) await setOver(true); // the engine stays off until switched on
+    } else await setOver(false);
+  });
+  kindSel.addEventListener("change", async () => {
+    const k = kindSel.value as AnalysisKind;
+    if (k === kind) return;
+    if (k === "study" && locked) {
+      kindSel.value = kind;
+      return;
+    }
+    if (k === "game") {
+      const ok = confirm(
+        "Make this a correspondence game? Its main line is then the game: mark the moves played so far " +
+          "(right-click the last one: \"Played in the game\"). While the game goes on there is no engine and nothing computed.",
+      );
+      if (!ok) {
+        kindSel.value = kind;
+        return;
+      }
+      kind = "game";
+      played = 0;
+      await setOver(false);
+    } else {
+      kind = "study";
+      over = false;
+      locked = false;
+      persist();
+      drawEngineToggle();
+      draw();
+    }
   });
   toggle.addEventListener("click", async () => {
     if (locked) return;

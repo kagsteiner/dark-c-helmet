@@ -44,11 +44,28 @@ export interface Analysis {
   flipped?: boolean;
   /** The engine is switched on for this analysis (missing: off). */
   engineOn?: boolean;
-  /** The player's own analysis: no engine, no computed hints. */
+  /** The player's own analysis: no engine, no computed hints. Since document kinds: a game that
+   *  goes on (kind "game", not over). */
   locked?: boolean;
+  /** An opening study (the engine is a tool) or a correspondence game (its moves are the main
+   *  line; no engine until the game is over). Missing: from before, see kindOf. */
+  kind?: AnalysisKind;
+  /** A game: plies of the main line that were played in it. */
+  played?: number;
+  /** A game: it is over, so the engine may review it. */
+  over?: boolean;
   /** The game against the engine this analysis belongs to (correspondence with odds): the
    *  game's moves are its main line, and it stays locked while the game goes on. */
   game?: string;
+}
+
+export type AnalysisKind = "study" | "game";
+
+/** The kind of an analysis, also of one saved before kinds: linked to a game or locked → a game
+ *  (still going on if it was locked), otherwise a study. */
+export function kindOf(a: Analysis): { kind: AnalysisKind; over: boolean } {
+  const kind = a.kind ?? (a.game || a.locked ? "game" : "study");
+  return { kind, over: kind === "game" && (a.over ?? !a.locked) };
 }
 
 export function newId(): string {
