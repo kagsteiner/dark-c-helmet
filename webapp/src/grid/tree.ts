@@ -92,8 +92,17 @@ export interface GNode {
   engineMark?: MoveMark | null;
   /** Added by the review: the better move instead of a mistake ("Clear review" removes it). */
   review?: boolean;
-  /** The review's better move (uci) instead of this one, when it marked it a mistake. */
-  engineBest?: string;
+  /** What the review saw at a move it marked: the evaluations before and after it, and the
+   *  engine's line from the position before (its first move is the better move). */
+  engineReview?: EngineReview;
+}
+
+export interface EngineReview {
+  before: Score | null;
+  after: Score | null;
+  /** The engine's line from the position before the move (uci). */
+  line: string[];
+  depth: number;
 }
 
 export interface Threat {

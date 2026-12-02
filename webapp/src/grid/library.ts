@@ -1,7 +1,7 @@
 // The analyses kept on this device: each one is saved under its own key as the player works,
 // and the one last open comes back on the next visit.
 import { load, loadAll, removeAll, save } from "../storage.ts";
-import type { MoveMark, Origin, PosMark, Score } from "./tree.ts";
+import type { EngineReview, MoveMark, Origin, PosMark, Score } from "./tree.ts";
 
 const PREFIX = "grid-analysis:";
 const CURRENT = "grid-current";
@@ -32,7 +32,9 @@ export interface SavedNode {
   engineMark?: MoveMark;
   /** Added by the review. */
   review?: boolean;
-  /** The review's better move instead of this one. */
+  /** What the review saw at a move it marked. */
+  engineReview?: EngineReview;
+  /** First review version (2026-12-02): the better move only. */
   engineBest?: string;
 }
 

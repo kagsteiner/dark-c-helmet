@@ -959,9 +959,25 @@
 
 .ag-review-list {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  flex-direction: column;
+  gap: 2px;
   margin-top: var(--space-2);
+}
+
+.ag-review-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+}
+
+.ag-review-side strong {
+  min-width: 3.5em;
+  font-size: var(--text-small);
+}
+
+.ag-review-add {
+  margin-top: var(--space-1);
 }
 
 .ag-review-list:empty {

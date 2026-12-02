@@ -208,7 +208,7 @@ export async function mountGrid(
       cut: n.cut || undefined,
       engineMark: n.engineMark || undefined,
       review: n.review || undefined,
-      engineBest: n.engineBest || undefined,
+      engineReview: n.engineReview,
     };
   }
 
@@ -217,7 +217,7 @@ export async function mountGrid(
       score: s.score, analysed: s.analysed, depth: s.depth, expanded: s.expanded, attention: s.attention ?? s.toCheck ?? false,
       comment: s.comment ?? "", moveMark: s.moveMark ?? null, posMark: s.posMark ?? null, hidden: s.hidden ?? false,
       cut: s.cut ?? false, engineMark: s.engineMark ?? null, review: s.review ?? false,
-      engineBest: s.engineBest,
+      engineReview: s.engineReview ?? (s.engineBest ? { before: null, after: null, line: [s.engineBest], depth: 0 } : undefined),
     });
     if (s.ghost) n.ghost = makeGhost(n, s.ghost.ucis, s.ghost.score, s.ghost.depth ?? 0);
     for (const cs of s.children) {
@@ -444,16 +444,13 @@ export async function mountGrid(
             <button class="ag-review-run btn-primary"></button>
           </div>
           <div class="ag-review-list"></div>
-          <div class="ag-nav">
-            <button class="ag-review-focus btn-secondary" title="Folds your own lines: the game, and the better moves the review added">Show the game and the review</button>
-            <button class="ag-review-clear btn-secondary danger">Clear review</button>
-          </div>
         </div>
         <div class="ag-board"></div>
         <div class="ag-info">
           <div class="ag-line"><span class="ag-move"></span><span class="ag-score numeric"></span></div>
           <div class="ag-status muted"></div>
           <div class="ag-assess"></div>
+          <button class="ag-review-add btn-secondary" hidden></button>
           <div class="ag-threat"></div>
         </div>
         <div class="ag-next"></div>
@@ -515,9 +512,12 @@ export async function mountGrid(
           "Game over"), the engine can be switched on to review it.</p>
           <p>"Review the game" (a finished game): the engine looks at every position of the game and
           marks weak moves with a framed mark (?! ? ??) next to your own marks, which it never
-          changes. After a mistake it adds its better move as a line of its own. "Show the game
-          and the review" folds your own lines; "Clear review" takes out the engine's marks and
-          lines again (a line you went on playing in stays).</p>
+          changes. Under the board it says why a move is marked: how the evaluation changed, and
+          the engine's better line. After a mistake (? or ??) it adds the better move as a line of
+          its own, after a dubious move (?!) on request ("Add … as a line"). When the review is
+          done, your own lines are folded ("Expand all" opens them again). The moves it marked are
+          listed per side above the board: click one to go there. "Review again" replaces the
+          review.</p>
         <p>An orange frame marks a position that needs attention; with the engine on it also gets a
             deep search, as do moves you play yourself (✓ when done).</p>
           <p>Your position marks work backwards: a position whose lines after it all carry a mark
@@ -819,13 +819,23 @@ export async function mountGrid(
     if (n.attention && a.mark) note = (note ? note + " " : "") + "Needs attention: counts for nothing before it until you remove the mark.";
     if (n.cut) note = "Not needed: the marks before it leave this move out.";
     if (playedNodes().has(n)) note = "Played in the game." + (note ? " " + note : "");
-    if (n.engineMark && !locked) {
-      const better = n.engineBest ? n.parent?.children.find((c) => c.uci === n.engineBest) : undefined;
-      note += ` Review: ${MOVE_MARK_TITLE[n.engineMark]}` +
-        (better ? `; better was ${better.moveNo} ${better.san}${better.score ? ` (${scoreText(better.score, better.state)})` : ""}.` : ".");
+    const addBtn = $<HTMLButtonElement>(".ag-review-add");
+    addBtn.hidden = true;
+    if (n.engineMark && !locked && n.parent) {
+      // Why the move is marked: how the evaluation changed, and what the engine would play.
+      const r = n.engineReview;
+      const before = scoreText(r?.before ?? n.parent.score, n.parent.state);
+      const after = scoreText(r?.after ?? n.score, n.state);
+      note += ` Review: ${MOVE_MARK_TITLE[n.engineMark]}${before && after ? `, ${before} → ${after}` : ""}.`;
+      if (r?.line.length) {
+        note += ` Better: ${sanLine(n.parent.fen, r.line)}${before ? ` (${before})` : ""}.`;
+        const inGrid = n.parent.children.some((c) => c.uci === r.line[0]);
+        addBtn.hidden = inGrid;
+        addBtn.textContent = `Add ${sanLine(n.parent.fen, r.line.slice(0, 1))} as a line`;
+      }
       if (n.moveMark && n.moveMark !== n.engineMark) note += ` You marked it ${n.moveMark}.`;
     }
-    $(".ag-assess").textContent = note;
+    $(".ag-assess").textContent = note.trim();
     let status = "";
     if (n.state !== "ongoing") status = n.state;
     else if (engineOn) {
@@ -1741,19 +1751,29 @@ export async function mountGrid(
       const before = line[i];
       const pv = pvs[i];
       n.engineMark = mark;
-      if (!wantsCorrection(mark) || !pv.length || pv[0] === n.uci) continue;
-      const had = before.children.find((c) => c.uci === pv[0]);
-      const c = had ?? child(before, pv[0], "engine");
-      if (!c) continue;
-      if (!had) c.review = true; // the player's own line stays theirs
-      n.engineBest = c.uci!;
-      before.expanded = true;
-      takeEval(c, before.score, depths[i] - 1);
-      if (!c.children.length && !c.ghost && pv.length > 1) c.ghost = makeGhost(c, pv.slice(1, PV_PLIES), before.score, depths[i] - 2);
+      if (!mark) continue;
+      n.engineReview = { before: before.score, after: n.score, line: pv[0] === n.uci ? [] : pv.slice(0, PV_PLIES), depth: depths[i] };
+      if (wantsCorrection(mark)) addCorrection(n);
     }
     reviewInfo = { seconds: reviewing?.seconds ?? reviewSeconds, plies: line.length - 1 };
     focusReview();
     persist();
+  }
+
+  /** The review's better move after `n` (a move it marked) as a line of its own: the move, with
+   *  the rest of the engine's line folded after it. A line the player has already stays theirs. */
+  function addCorrection(n: GNode): GNode | null {
+    const r = n.engineReview;
+    const before = n.parent;
+    if (!r?.line.length || !before) return null;
+    const had = before.children.find((c) => c.uci === r.line[0]);
+    const c = had ?? child(before, r.line[0], "engine");
+    if (!c) return null;
+    if (!had) c.review = true;
+    before.expanded = true;
+    if (r.before && r.depth > 1) takeEval(c, r.before, r.depth - 1);
+    if (!c.children.length && !c.ghost && r.line.length > 1) c.ghost = makeGhost(c, r.line.slice(1), r.before, r.depth - 2);
+    return c;
   }
 
   /** Takes the review out again: its marks, and the lines it added (unless the player went on
@@ -1762,7 +1782,7 @@ export async function mountGrid(
     const drop: GNode[] = [];
     walk(root, (n) => {
       n.engineMark = null;
-      n.engineBest = undefined;
+      n.engineReview = undefined;
       if (!n.review) return;
       let mine = false;
       walk(n, (k) => {
@@ -1804,9 +1824,9 @@ export async function mountGrid(
     runBtn.textContent = reviewing ? "Stop" : reviewInfo ? "Review again" : "Review the game";
     runBtn.disabled = !reviewing && played === 0;
     reviewTime.disabled = !!reviewing;
-    $(".ag-review-clear").hidden = !reviewInfo || !!reviewing;
-    $(".ag-review-focus").hidden = !reviewInfo || !!reviewing;
+    runBtn.title = reviewInfo && !reviewing ? `Reviewed with ${reviewInfo.seconds} s per position. Review again: replaces this review.` : "";
     const text = $(".ag-review-text");
+    text.hidden = false;
     const list = $(".ag-review-list");
     list.replaceChildren();
     if (reviewing) {
@@ -1821,38 +1841,41 @@ export async function mountGrid(
           "marks the weak moves next to your own marks and adds the better move after each mistake. Your marks and lines stay as they are.";
       return;
     }
+    // The moves the review marked, one row per side: click one to go there.
+    text.hidden = true;
     const marked = gameLine().filter((n) => n.engineMark);
-    const count = (white: boolean) => {
-      const of = (m: MoveMark) => marked.filter((n) => n.engineMark === m && (n.parent!.fen.split(" ")[1] === "w") === white).length;
-      const parts = [[of("??"), "blunder"], [of("?"), "mistake"], [of("?!"), "dubious move"]]
-        .filter(([k]) => k)
-        .map(([k, w]) => `${k} ${w}${k === 1 ? "" : "s"}`);
-      return parts.length ? parts.join(", ") : "nothing marked";
-    };
-    text.textContent = `Reviewed, ${reviewInfo.seconds} s per position. White: ${count(true)}. Black: ${count(false)}.`;
-    for (const n of marked) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "ag-var mm-" + markName(n.engineMark!) + (n === selected ? " on" : "");
-      b.textContent = `${n.moveNo} ${n.san}${n.engineMark}`;
-      b.title = MOVE_MARK_TITLE[n.engineMark!] + (n.moveMark ? `; your mark: ${n.moveMark}` : "");
-      b.addEventListener("click", () => select(n));
-      list.append(b);
+    for (const white of [true, false]) {
+      const row = document.createElement("div");
+      row.className = "ag-review-side";
+      const who = document.createElement("strong");
+      who.textContent = white ? "White" : "Black";
+      row.append(who);
+      const mine = marked.filter((n) => (n.parent!.fen.split(" ")[1] === "w") === white);
+      if (!mine.length) {
+        const none = document.createElement("span");
+        none.className = "muted small";
+        none.textContent = "nothing marked";
+        row.append(none);
+      }
+      for (const n of mine) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "ag-var mm-" + markName(n.engineMark!) + (n === selected ? " on" : "");
+        b.textContent = `${n.moveNo} ${n.san}${n.engineMark}`;
+        b.title = MOVE_MARK_TITLE[n.engineMark!] + (n.moveMark ? `; your mark: ${n.moveMark}` : "");
+        b.addEventListener("click", () => select(n));
+        row.append(b);
+      }
+      list.append(row);
     }
   }
 
   $(".ag-review-run").addEventListener("click", () => (reviewing ? stopReview() : startReview()));
-  $(".ag-review-clear").addEventListener("click", () => {
-    if (!confirm("Clear the review? The engine's marks and the lines it added go; your own marks and lines stay.")) return;
-    clearReview();
+  $(".ag-review-add").addEventListener("click", () => {
+    const c = addCorrection(selected);
+    if (!c) return;
     persist();
-    draw();
-  });
-  $(".ag-review-focus").addEventListener("click", () => {
-    focusReview();
-    persist();
-    revealSelectedOnDraw = true;
-    draw();
+    select(c);
   });
 
   const THREAT_MS = 600;
