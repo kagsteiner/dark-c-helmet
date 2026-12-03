@@ -552,12 +552,12 @@ export async function mountGrid(
             that needs attention, or is marked unclear (∞), leaves everything before it open.
             "Not needed" (✂, faded) is a cutoff by hand: another move already settles the
             position before it, so the marks leave this move out, and the engine skips it.</p>
-          <p>Right-click a board for more: needs attention, make main line, hide the line from
+          <p>Right-click a board for more: needs attention, make main line (promote line), hide the line from
             there on, delete. A hidden line shows as one small board, the end of the line, with the
             lines branching off it added up (+N); click it to show the line again.</p>
           <p>"Make main line" works from any board of a side line: the line moves one level up,
-            where it branches off. Click again to move it further, up to the main line from the
-            start.</p>
+            where it branches off. For a line deeper down the button says "Promote line": click
+            again to move it further, until it says "Make main line" for the last step.</p>
           <p>When a position has more than one move after it, "Moves from here" under the large
             board lists them all (main line first, with the engine's evaluation); point at one to
             see it as an arrow, click it to go there.</p>
@@ -898,6 +898,7 @@ export async function mountGrid(
     const mainBtn = $<HTMLButtonElement>(".ag-main-line");
     mainBtn.disabled = !canMainLine(n);
     mainBtn.title = mainLineTitle(n);
+    mainBtn.textContent = mainLineLabel(n);
     const sug = $<HTMLButtonElement>(".ag-suggest");
     sug.hidden = !engineOn;
     sug.disabled = !engine || n.state !== "ongoing" || suggesting || !!reviewing;
@@ -1064,11 +1065,27 @@ export async function mountGrid(
     draw();
   }
 
-  /** "Makes 12… Nc5 the main line", or "" when `n` is on the main line already. */
+  /** "Makes 12… Nc5 the main line", "Puts 12… Nc5 before 12… Nf6", or "" when `n` is on the
+   *  main line already. */
   function mainLineTitle(n: GNode): string {
     const b = branchPoint(n);
     if (b && demotesGame(n)) return `${b.parent!.children[0].moveNo} ${b.parent!.children[0].san} was played in the game: it stays the main line`;
-    return b ? `Makes ${b.moveNo} ${b.san} the main line` : "";
+    if (!b) return "";
+    const first = b.parent!.children[0];
+    return reachesMainLine(n)
+      ? `Makes ${b.moveNo} ${b.san} the main line`
+      : `Puts ${b.moveNo} ${b.san} before ${first.moveNo} ${first.san} (one level up; the main line is further up)`;
+  }
+
+  /** One "Make main line" makes `n`'s line the main line (it branches off the main line). */
+  function reachesMainLine(n: GNode): boolean {
+    const b = branchPoint(n);
+    return !b || onMainLine(b.parent!);
+  }
+
+  /** "Make main line" when one step gets there, otherwise "Promote line". */
+  function mainLineLabel(n: GNode): string {
+    return reachesMainLine(n) ? "Make main line" : "Promote line";
   }
 
   /** "Make main line" would push a move played in the game off the main line. */
@@ -1177,7 +1194,7 @@ export async function mountGrid(
       panelTop();
       item("Needs attention", () => toggleAttention(n), { check: n.attention });
       item("Not needed", () => toggleCut(n), { check: !!n.cut, disabled: !n.parent });
-      item("Make main line", () => makeMainLine(n), { disabled: !canMainLine(n), title: mainLineTitle(n) });
+      item(mainLineLabel(n), () => makeMainLine(n), { disabled: !canMainLine(n), title: mainLineTitle(n) });
       item(branches(n) ? "Hide lines" : "Hide line", () => hideLine(n), { disabled: !n.parent });
       if (kind === "game") {
         item("Played in the game", () => togglePlayed(n), {
@@ -1197,7 +1214,7 @@ export async function mountGrid(
         showLine(n);
         panelTop();
       });
-      item("Make main line", () => makeMainLine(n), { disabled: !canMainLine(n), title: mainLineTitle(n) });
+      item(mainLineLabel(n), () => makeMainLine(n), { disabled: !canMainLine(n), title: mainLineTitle(n) });
       line();
       item("Delete from here…", () => deleteFrom(n), { disabled: !n.parent, danger: true });
     } else {
