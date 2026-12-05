@@ -525,15 +525,18 @@ export async function mountGrid(
               at +8. Hatched: your own position mark.</li>
             <li>Red glow: king in danger. Red dot: weak pawn. Green arrow: passed pawn. Speech
               bubble: a comment.</li>
-            <li>Orange frame: needs attention (with the engine on: a deep search, ✓ when done).
-              Faded with ✂: not needed.</li>
+            <li>Orange frame: you marked it "Needs attention": with the engine on it gets a longer
+              search (2 s instead of 0.25), and your marks don't count past it until you remove
+              it.</li>
+            <li>Faded with ✂: you marked the move "Not needed": another move already decides the
+              position, so the engine and your marks skip this one.</li>
             <li>Faded, dashed board: a folded engine line. Click it to unfold.</li>
           </ul>
           <h4>Your marks</h4>
           <ul>
             <li>Position marks work backwards: a position gets the best mark of the lines after it
               (outlined), and a thick line follows the moves they choose. Marks you set yourself
-              (solid) always win. ∞ and "needs attention" leave everything before them open.</li>
+              (solid) always win. ∞ (unclear) leaves everything before it open.</li>
           </ul>
           <h4>Study or game</h4>
           <ul>
