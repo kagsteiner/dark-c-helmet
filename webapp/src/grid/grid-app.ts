@@ -519,48 +519,30 @@ export async function mountGrid(
         <ul class="ag-notes"></ul>
         <details class="ag-help muted">
           <summary>What the grid shows</summary>
-          <p>The bar left of each board: black on top, white from the bottom. Half and half is
-            0.0; the white part grows with White's advantage (all white at +8 or a mate for White,
-            all black at −8). It shows the engine's evaluation, or your own position mark (hatched)
-            when the engine is off.</p>
-          <p>On the boards: a red glow around a king in danger, a red dot on weak pawns (isolated or
-            doubled), a green arrow on passed pawns. Below: the extra material, and a speech bubble
-            when there is a comment (hover it to read).</p>
-          <p>A faded, dashed board is an engine line you added from the suggestions, still folded:
-            its final position. Click it to unfold the whole line; click the "moves" sign on the
-            connector to unfold one move at a time.</p>
-          <p>An analysis is an opening study or a correspondence game. In a study the engine is a
-          tool: switch it on when you like (a new study starts with it off). A game is your own
-          while it goes on: no engine, and nothing computed is shown, no marks on the boards, no
-          material, no notes, no engine lines; only your own marks and comments. The moves played
-          in the game are the start of the main line, drawn with a bar under the move (right-click
-          a board of the main line: "Played in the game"). When the game is over ("Game on" →
-          "Game over"), the engine can be switched on to review it.</p>
-          <p>"Review the game" (a finished game): the engine looks at every position of the game and
-          marks weak moves with a framed mark (?! ? ??) next to your own marks, which it never
-          changes. Under the board it says why a move is marked: how the evaluation changed, and
-          the engine's better line. After a mistake (? or ??) it adds the better move as a line of
-          its own, after a dubious move (?!) on request ("Add … as a line"). When the review is
-          done, your own lines are folded ("Expand all" opens them again). The moves it marked are
-          listed per side above the board: click one to go there. "Review again" replaces the
-          review.</p>
-        <p>An orange frame marks a position that needs attention; with the engine on it also gets a
-            deep search, as do moves you play yourself (✓ when done).</p>
-          <p>Your position marks work backwards: a position whose lines after it all carry a mark
-            gets the best of them for the side to move (an outlined mark), and a thick line follows
-            the moves your marks choose. A mark you set yourself (solid) always wins. A position
-            that needs attention, or is marked unclear (∞), leaves everything before it open.
-            "Not needed" (✂, faded) is a cutoff by hand: another move already settles the
-            position before it, so the marks leave this move out, and the engine skips it.</p>
-          <p>Right-click a board for more: needs attention, make main line (promote line), hide the line from
-            there on, delete. A hidden line shows as one small board, the end of the line, with the
-            lines branching off it added up (+N); click it to show the line again.</p>
-          <p>"Make main line" works from any board of a side line: the line moves one level up,
-            where it branches off. For a line deeper down the button says "Promote line": click
-            again to move it further, until it says "Make main line" for the last step.</p>
-          <p>When a position has more than one move after it, "Moves from here" under the large
-            board lists them all (main line first, with the engine's evaluation); point at one to
-            see it as an arrow, click it to go there.</p>
+          <h4>Boards</h4>
+          <ul>
+            <li>Bar on the left: the evaluation. The white part grows with White's advantage, full
+              at +8. Hatched: your own position mark.</li>
+            <li>Red glow: king in danger. Red dot: weak pawn. Green arrow: passed pawn. Speech
+              bubble: a comment.</li>
+            <li>Orange frame: needs attention (with the engine on: a deep search, ✓ when done).
+              Faded with ✂: not needed.</li>
+            <li>Faded, dashed board: a folded engine line. Click it to unfold.</li>
+          </ul>
+          <h4>Your marks</h4>
+          <ul>
+            <li>Position marks work backwards: a position gets the best mark of the lines after it
+              (outlined), and a thick line follows the moves they choose. Marks you set yourself
+              (solid) always win. ∞ and "needs attention" leave everything before them open.</li>
+          </ul>
+          <h4>Study or game</h4>
+          <ul>
+            <li>Study: the engine is a tool; switch it on when you want.</li>
+            <li>Game: no engine while it goes on. Moves played are underlined. "Game over" unlocks
+              the engine and "Review the game". The review's marks are framed; yours stay as they
+              are.</li>
+          </ul>
+          <p><strong>More:</strong> right-click a board to promote, hide or delete a line.</p>
         </details>
       </aside>
     </main>

@@ -628,6 +628,24 @@
   cursor: pointer;
 }
 
+.ag-help h4 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: inherit;
+}
+
+.ag-help ul {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.ag-help ul + p {
+  margin-top: var(--space-3);
+}
+
+.ag-help li + li {
+  margin-top: var(--space-1);
+}
+
 /* ---- Top bar additions ---- */
 
 .ag-bar .ag-name {
