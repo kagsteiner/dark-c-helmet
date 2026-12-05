@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#fafaf8" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#18191b" media="(prefers-color-scheme: dark)" />
-    <meta name="description" content="A strong chess engine that runs in your browser, built above all for Chess960. With human-like opponents, game review and an opening book for all 960 start positions." />
-    <title>About Dark C. Helmet, a Chess960 engine in your browser</title>
+    <meta name="description" content="A strong chess engine that runs in your browser, built for Chess960 and for normal chess. With human-like opponents, game review and an opening book for all 960 start positions." />
+    <title>About Dark C. Helmet, a Chess and Chess960 engine in your browser</title>
     <link rel="canonical" href="https://darkhelmet.eu/about.html" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Dark C. Helmet" />
     <meta property="og:title" content="About Dark C. Helmet" />
-    <meta property="og:description" content="A strong chess engine that runs in your browser, built above all for Chess960." />
+    <meta property="og:description" content="A strong chess engine that runs in your browser, built for Chess960 and for normal chess. With human-like opponents, game review and an opening book for all 960 start positions." />
     <meta property="og:url" content="https://darkhelmet.eu/about.html" />
     <meta property="og:image" content="https://darkhelmet.eu/og-image.png" />
     <meta property="og:image:width" content="1200" />
@@ -109,8 +109,8 @@
       .board div { background: var(--square-light); }
       .board div.dark { background: var(--square-dark); }
       .board img { display: block; width: 100%; height: 100%; }
-      figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-      figcaption span { flex: 1 1 100%; }
+      figcaption { margin-top: 10px; font-size: 14px; color: var(--muted); }
+      button.link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
       .table { overflow-x: auto; max-width: 680px; margin: 16px 0; }
       table { width: 100%; border-collapse: collapse; font-size: 15px; }
       th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--hairline); text-align: left; white-space: nowrap; }
@@ -141,32 +141,34 @@
       <main>
         <section class="intro">
           <div>
-            <h1>A strong chess (and chess960) engine in your browser</h1>
-            <p>I love <a href="https://en.wikipedia.org/wiki/Chess960">Chess960</a>, the variant with the shuffled back rank. Why do I love it? Because at the beginning, you have to fundamentally create a
-              little opening theory for the starting position in your mind. Which pawns are unprotected? Where do you develop your pieces? What do you attack? If
-              you fail to make a good plan at the beginning, your game will end horrible in a way standard chess games can't, once you have a clue about openings.
-              I had matches where all my pieces blocked each other behind badly placed pawns, matches where my opponent could dive into unprotected space in my
-              position.</p> 
-              
-              <p></p>Two things bothered me: few engines really take it seriously, and losing every single game to a full-strength engine gets old pretty quickly.</p>
-            <p>So now there is this app. The engine runs on your own device, you need no account, and your games stay in your browser.</p>
-            <div class="actions">
-              <a class="button" href="./play.html">Play a game</a>
-              <a class="button secondary" href="#engine">How strong is it?</a>
-            </div>
+            <h1>Fun with chess and Chess960</h1>
+            <p>Dark C. Helmet is a chess and Chess960 app that runs in the browser of your PC or mobile device. Free, no ads, no account. With features you don't get anywhere else.</p>
+            <p>What it offers:</p>
+            <ul>
+              <li>Humanlike 1300 and 1600 ELO engines, trained on actual games from players of that strength.</li>
+              <li>Challenges: can you survive 20 moves against the full (roughly) 3400 ELO engine if you have 5 takebacks? Can you correctly gess 10 engine moves? And more.</li>
+              <li>A Chess960 Grid that shows all Chess 960 openings in a grid, and which you have played and won.</li>
+              <li>An explorer for correspondence chess or opening explorations. With or without engine as researcher. I tried to make it more beautiful than the normal ones.</li>
+              <li>In Chess960 you get an initial thinking time to digest this position.</li>
+              <li>And of course a nice chess playing experience with premoving (why does nearly no iOS app have premoves?)</li>
+            </ul>
+            <h2>Why I built it</h2>
+            <p>In the beginning there was my attemt to get my teams at work to try out vibe coding with a "who builds the best chess engine" challenge. Interest was minimal. Except for mine. So I vibe coded one, in python. And then in C. They were nice, could beat me with my 1600 ELO easily, but were destroyed by the big ones. So I asked Claude to build a state of the art engine. After weeks of self-playing over a billion positions, the Dark C. Helmet engine was born, playing not as good as Stockfish but good enough to destroy every human with its roughly 3400 ELO.</p>
+            <p>But what to do with it? I decided to build the chess app I always wanted to have. I own maybe 20 of them, both for Mac and Phone, Shredder, Hiarcs, Komodo, you name it. They are all good at beating me, not so good at playing a fun game of chess. And particularly bad at playing a fun game of Chess960, the variant where your pieces on rows 1 and 8 are put in random places. </p>
+            <p>So now there is this app. I hope you find it enjoyable.</p>
           </div>
           <figure>
             <div class="board" id="board"></div>
             <figcaption>
-              <span id="caption" class="small">One of the 960 start positions.</span>
-              <button class="button secondary" id="another" type="button">Another one</button>
-              <a class="button secondary" id="analyze" href="./play.html">Let the engine look at it</a>
+              <span id="caption">One of the 960 start positions.</span>
+              · <button class="link" id="another" type="button">another one</button>
+              · <a id="analyze" href="./play.html">let the engine look at it</a>
             </figcaption>
           </figure>
         </section>
 
         <div class="text">
-          <h2>Why the strange name?</h2>
+          <h2>About the name</h2>
           <p>On chess and backgammon servers I am darkhelmet, after my favorite sci-fi character. So this is the dark chess helmet. Dark C. Helmet. Sorry.</p>
 
           <h2 id="engine">How strong is it?</h2>
@@ -278,20 +280,18 @@
           <h3>Challenge Mode</h3>
           <p>If you're not Magnus Carlsen, but still find it undignified to play against an engine (the 1300 ELO or 1600 ELO ones) that has been specifically designed to simulate a weak player, try out the challenge mode. In this mode you get a number of unique special advantages, and a number of unique special challenges:</p>
           <p><b>Your advantages:</b></p>
-          <p>
-            <ul><li>You can give the engine an unreasonable, embarrassingly low amount of time, down to 1 second for the whole game.</li>
+          <ul>
+            <li>You can give the engine an unreasonable, embarrassingly low amount of time, down to 1 second for the whole game.</li>
               <li>You can enter a number of undos you can do without ending the challenge, up to 20 (!)</li>
               <li>You can use the full analysis mode, to treat the game like a correspondence match in which you look at all variations, mark them, rate them, comment them, and then decide for your move.</li>
-              </ul>
-            </p>
+          </ul>
           <p><b>Your challenges</b></p>
           <p>Depending on your device, the engine will still evaluate 100,000 positions in the one second it has for the match. For mere mortals like me, even then beating it is too high a challenge, so there are achievable ones like these:</p>
-          <p><ul>
+          <ul>
             <li>Survive 10, 15 or even 20 moves without losing more than a pawn's worth of evaluation.</li>
             <li>Guess a number of engine moves in the grid correctly.</li>
             <li>Play a number of moves that the engine considers best.</li>
           </ul>
-          </p>
           <p>This way, you can play against the full engine and still get a sense of achievement.</p>
           <p>Please note: the grid to move between variations is not available on a mobile phone. Just not enough screen for grid and board.</p>
           <h3>Analyzing</h3>
