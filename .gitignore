@@ -71,3 +71,6 @@ data/
 /uci_nps_test.ps1
 /engine-interface.txt
 /about.md
+
+# Scratch files (not part of the project)
+/tmp/
