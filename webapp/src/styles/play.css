@@ -480,3 +480,21 @@
     display: inline;
   }
 }
+
+/* "About this start position": opens the start position card. */
+.play-startcard {
+  display: block;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.play-startcard[hidden] {
+  display: none;
+}

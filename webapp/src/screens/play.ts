@@ -2,6 +2,7 @@
 import { placementFromFen } from "../chess/fen.ts";
 import { describeTimeControl, formatClock, formatSeconds, noClock, type Side } from "../play/clocks.ts";
 import { opponentName, type PlayController, type StarLoss } from "../play/controller.ts";
+import { showStartCard } from "../start-cards/start-card.ts";
 import { isBookmarked, setBookmarkNote, startName, toggleBookmark } from "../play/bookmarks.ts";
 import { ACHIEVEMENTS, earnedFrom, LEVELS, newIn, type Earned } from "../play/achievements.ts";
 import { loadRecords } from "../play/history.ts";
@@ -41,6 +42,7 @@ export function playScreen(controller: PlayController, engineStatus: () => strin
           <div class="play-player play-bottom"><span class="player-name"></span><span class="clock numeric"></span></div>
           <div class="play-moves">
             <p class="play-meta small muted"></p>
+            <button type="button" class="play-startcard small" hidden>About this start position</button>
             <p class="play-balance small" hidden></p>
             <p class="play-report small" hidden title="Your report card: how long you held the position (engine's evaluation above −1.00 for you), your worst moment, and how often your analysis in the grid anticipated the engine's moves, how often you played the engine's choice for you"></p>
             <a class="play-toast small" href="#/achievements" role="status" hidden></a>
@@ -120,6 +122,7 @@ export function playScreen(controller: PlayController, engineStatus: () => strin
         renderClocks();
         renderBookmark();
         renderBalance();
+        $<HTMLElement>(".play-startcard").hidden = !(c.setup.chess960 && wNo !== undefined && (bNo === undefined || bNo === wNo));
 
         $(".play-status").textContent =
           engineStatus() ??
@@ -364,6 +367,10 @@ export function playScreen(controller: PlayController, engineStatus: () => strin
 
       const tip = $<HTMLElement>(".star-tip");
       const hideTip = () => (tip.hidden = true);
+      root.querySelector(".play-startcard")!.addEventListener("click", () => {
+        const n = controller.setup.position960;
+        if (n !== undefined) showStartCard(n);
+      });
       root.querySelector(".play-actions")!.addEventListener("click", async (e) => {
         const action = (e.target as Element).closest<HTMLElement>("[data-action]")?.dataset.action;
         if (action !== "star") hideTip();

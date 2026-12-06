@@ -3,6 +3,7 @@ import { backRank, chess960SquaredFen, randomChess960 } from "../chess/chess960.
 import type { PieceCode } from "../chess/fen.ts";
 import { START_FEN } from "../chess/game.ts";
 import { load, save } from "../storage.ts";
+import { showStartCard } from "../start-cards/start-card.ts";
 import { pieceUrl } from "../ui/board.ts";
 import { icons } from "../ui/icons.ts";
 import { randomBalancedPair } from "./balanced.ts";
@@ -140,6 +141,7 @@ export async function chooseNewGame(
         <span class="field-label">Number (0–959)</span>
         <input type="number" name="number960" min="0" max="959" value="${c.number960}">
       </label>
+      <button type="button" class="play-startcard small" data-show="number960" data-action="startcard">About this start position</button>
       <div class="field-row" data-show="numbers960sq">
         <label class="field">
           <span class="field-label">White's number</span>
@@ -332,6 +334,7 @@ export async function chooseNewGame(
     let pending: Promise<void> | null = null;
     form.querySelector<HTMLButtonElement>('[value="cancel"]')!.addEventListener("click", () => dialog.close());
     form.querySelector('[data-action="achievements"]')!.addEventListener("click", () => dialog.close());
+    form.querySelector('[data-action="startcard"]')!.addEventListener("click", () => showStartCard(read().number960));
     form.addEventListener("submit", () => {
       const r = read();
       save(PREFS_KEY, r);
