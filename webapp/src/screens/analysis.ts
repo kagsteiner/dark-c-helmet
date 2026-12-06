@@ -1,12 +1,7 @@
 // The Analysis screen: step through a game or a position, try moves, let the engine analyse
-// without end, or review the whole game (evaluation graph, marks for weak moves, and how
-// narrow the reviewed side's positions were).
+// without end, or review the whole game (evaluation graph and marks for weak moves).
 import { markMoves, MARK_SYMBOL, whiteCp, type Mark } from "../analysis/review.ts";
-import { measureSharpness, SHARP_SHARE } from "../analysis/sharpness-probe.ts";
 import { record } from "../book/book.ts";
-import { bookKey, bookScore } from "../book/book-logic.ts";
-import type { Sharpness } from "../book/sharpness.ts";
-import { sharpnessMany } from "../book/sharpness-store.ts";
 import { placementFromFen } from "../chess/fen.ts";
 import { Game, type PlayedMove } from "../chess/game.ts";
 import type { Rules } from "../chess/rules.ts";
@@ -34,15 +29,9 @@ interface Line {
 interface Review {
   evals: (number | null)[];
   marks: (Mark | null)[];
-  /** The side whose positions get their sharpness measured (the board's bottom side). */
-  white: boolean;
-  /** sharp[i]: sharpness of position i, for the reviewed side's positions (else null). */
-  sharp: (Sharpness | null)[];
+  /** The review stopped because the engine failed (shown instead of the summary). */
+  failed?: boolean;
 }
-
-/** Narrowness classes of the table: moves that held (1, 2, 3), or more. */
-const NARROW_COLUMNS = ["Only move", "2 moves", "3 moves", "More"];
-const narrowColumn = (s: Sharpness) => Math.min(s.n, 4) - 1;
 
 const REVIEW_TIMES = [0.5, 1, 2, 5, 10, 30, 60, 120, 300]; // seconds per position
 
@@ -129,7 +118,6 @@ export function analysisScreen(rules: Rules, controller: PlayController, engineS
                 <button class="btn-secondary" data-action="review">Review</button>
               </div>
               <p class="an-review-status small muted"></p>
-              <table class="an-narrow small" hidden></table>
             </div>
             <div class="an-explore">
               <a class="btn-secondary" href="#/grid" title="Go deeper in Explore: the whole line, with this move selected (a game: its analysis there, the same as Think in the grid)">Explore from here</a>
@@ -184,7 +172,7 @@ export function analysisScreen(rules: Rules, controller: PlayController, engineS
           } else {
             line!.moves = [...line!.moves.slice(0, cursor), uci];
             cursor++;
-            if (review) review = { ...review, evals: review.evals.slice(0, cursor), marks: review.marks.slice(0, cursor - 1), sharp: review.sharp.slice(0, cursor) };
+            if (review) review = { ...review, evals: review.evals.slice(0, cursor), marks: review.marks.slice(0, cursor - 1) };
             rebuild();
           }
           positionChanged();
@@ -342,7 +330,9 @@ export function analysisScreen(rules: Rules, controller: PlayController, engineS
         const btn = $<HTMLButtonElement>('[data-action="review"]');
         btn.textContent = reviewing ? "Cancel" : "Review";
         btn.disabled = !controller.engine || played.length === 0;
-        if (reviewing) {
+        if (review?.failed) {
+          status.textContent = "The engine stopped working during the review. Reload the page and review again.";
+        } else if (reviewing) {
           const left = (reviewing.total - reviewing.done) * reviewing.seconds;
           status.textContent =
             `Reviewing position ${reviewing.done + 1} of ${reviewing.total}` + (reviewing.seconds >= 5 ? `, ${formatLeft(left)}` : "…");
@@ -360,31 +350,8 @@ export function analysisScreen(rules: Rules, controller: PlayController, engineS
         $<HTMLElement>(".an-graph").hidden = !review;
         if (review) {
           const evals = Array.from({ length: played.length + 1 }, (_, i) => review!.evals[i] ?? null);
-          const narrow = review.sharp.map((s) => (s && s.legal > 1 && s.n <= 3 ? s.n : 0));
-          graph.set({ evals, marks: review.marks, labels: played.map((_, i) => moveLabel(i)), cursor, narrow });
+          graph.set({ evals, marks: review.marks, labels: played.map((_, i) => moveLabel(i)), cursor });
         }
-        renderNarrowTable();
-      };
-
-      // The reviewed side's moves by how many moves held in their position, and how many of
-      // them were marked (?!, ?, ??). Positions with one legal move are no decision: left out.
-      const renderNarrowTable = () => {
-        const table = $<HTMLTableElement>(".an-narrow");
-        const moves = [0, 0, 0, 0];
-        const weak = [0, 0, 0, 0];
-        review?.sharp.forEach((s, i) => {
-          if (!s || s.legal <= 1 || i >= played.length) return;
-          const c = narrowColumn(s);
-          moves[c]++;
-          if (review!.marks[i]) weak[c]++;
-        });
-        table.hidden = !review || moves.every((m) => m === 0);
-        if (table.hidden) return;
-        const side = review!.white ? "White" : "Black";
-        const row = (label: string, xs: number[]) => `<tr><th scope="row">${label}</th>${xs.map((x) => `<td>${x}</td>`).join("")}</tr>`;
-        table.innerHTML =
-          `<thead><tr><th scope="col">${side}</th>${NARROW_COLUMNS.map((c) => `<th scope="col">${c}</th>`).join("")}</tr></thead>` +
-          `<tbody>${row("Moves", moves)}${row("Marked ?! ? ??", weak)}</tbody>`;
       };
 
       const render = () => {
@@ -424,6 +391,7 @@ export function analysisScreen(rules: Rules, controller: PlayController, engineS
         return m ? [{ from: m.from, to: m.castle ? m.rook : m.to }] : [];
       };
 
+      // One search per position, the whole engine for the chosen time, one after the other.
       const runReview = async () => {
         const engine = controller.engine;
         if (!engine) return;
@@ -431,46 +399,36 @@ export function analysisScreen(rules: Rules, controller: PlayController, engineS
         const t = ++token;
         const total = played.length + 1;
         const evals: (number | null)[] = new Array(total).fill(null);
-        const white = orientation === "white";
-        const sharp: (Sharpness | null)[] = new Array(total).fill(null);
-        review = { evals, marks: [], white, sharp };
+        review = { evals, marks: [] };
         const seconds = reviewSeconds; // changing the choice does not affect a running review
         reviewing = { token: t, done: 0, total, seconds };
         render();
-        // The reviewed side's positions: from the opening book where it has them (no time
-        // spent), else measured here with most of the position's time.
-        const ours = (i: number) => whiteToMoveAt(i) === white;
-        const fromBook = await sharpnessMany(fens.map(bookKey).filter((_, i) => ours(i)));
-        if (t !== token) return;
-        fens.forEach((f, i) => {
-          const r = ours(i) ? fromBook.get(bookKey(f)) : undefined;
-          if (r) sharp[i] = { n: r.n, gap: r.gap, legal: r.legal };
-        });
-        for (let i = 0; i < total; i++) {
-          if (t !== token) return;
-          reviewing.done = i;
-          renderReview();
-          const g = gameAt(i);
-          const state = g.state();
-          const whiteToMove = whiteToMoveAt(i);
-          if (state === "checkmate") evals[i] = whiteToMove ? -10000 : 10000;
-          else if (state !== "ongoing") evals[i] = 0;
-          else {
-            const pos = { startFen: line!.startFen, moves: line!.moves.slice(0, i), chess960: line!.chess960 };
-            const measure = ours(i) && !sharp[i];
-            const ms = seconds * 1000;
-            const r = await engine.search(pos, { movetime: measure ? ms * (1 - SHARP_SHARE) : ms });
+        try {
+          for (let i = 0; i < total; i++) {
             if (t !== token) return;
-            record(g, r, engine, "analysis");
-            evals[i] = r.info ? whiteCp(r.info.score, whiteToMove) : null;
-            if (measure) {
-              const main = r.info && r.bestmove ? { uci: r.bestmove, score: bookScore(r.info.score) } : null;
-              sharp[i] = await measureSharpness(engine, g, pos, ms * SHARP_SHARE, main, () => t !== token);
+            reviewing.done = i;
+            renderReview();
+            const g = gameAt(i);
+            const state = g.state();
+            const whiteToMove = whiteToMoveAt(i);
+            if (state === "checkmate") evals[i] = whiteToMove ? -10000 : 10000;
+            else if (state !== "ongoing") evals[i] = 0;
+            else {
+              const pos = { startFen: line!.startFen, moves: line!.moves.slice(0, i), chess960: line!.chess960 };
+              const r = await engine.search(pos, { movetime: seconds * 1000 });
               if (t !== token) return;
+              record(g, r, engine, "analysis");
+              evals[i] = r.info ? whiteCp(r.info.score, whiteToMove) : null;
             }
+            review.marks = markMoves(evals.slice(0, i + 1).map((e) => e ?? 0), whiteToMoveAt(0));
+            renderReview();
           }
-          review.marks = markMoves(evals.slice(0, i + 1).map((e) => e ?? 0), whiteToMoveAt(0));
-          renderReview();
+        } catch (e) {
+          // The engine could not be restarted (e.g. not enough memory on a phone): end the
+          // review with a message instead of waiting forever.
+          console.warn("review: the engine failed", e);
+          if (t !== token) return;
+          review.failed = true;
         }
         reviewing = null;
         render();

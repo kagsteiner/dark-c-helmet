@@ -142,28 +142,6 @@
   display: none;
 }
 
-/* Moves of the reviewed side by how many moves held, and the weak ones among them. */
-.an-narrow {
-  width: 100%;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-}
-
-.an-narrow th,
-.an-narrow td {
-  padding: 2px var(--space-1);
-  text-align: right;
-  font-weight: normal;
-}
-
-.an-narrow th:first-child {
-  text-align: left;
-}
-
-.an-narrow thead th {
-  color: var(--muted);
-}
-
 /* Evaluation graph */
 .eval-graph {
   position: relative;
@@ -216,20 +194,6 @@
   stroke: var(--muted);
   stroke-width: 1;
   stroke-dasharray: 3 3;
-}
-
-/* Moves from narrow positions: one tint, stronger the fewer moves held. */
-.eval-graph .band {
-  fill: var(--accent);
-}
-.eval-graph .band.n1 {
-  opacity: 0.22;
-}
-.eval-graph .band.n2 {
-  opacity: 0.13;
-}
-.eval-graph .band.n3 {
-  opacity: 0.07;
 }
 
 .eval-graph .dot {
