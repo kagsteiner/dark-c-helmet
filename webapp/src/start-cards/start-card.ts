@@ -102,6 +102,8 @@ export function cardHtml(n: number, card: StartCard | null): string {
     return `${boardSvg(code, null)}
       <p>The engine hasn't studied this position yet. Cards are being added one start position at a time.</p>`;
   const { white, draw, black } = card.results;
+  // Every share in the legend too: a small part of the bar has no room for its number.
+  const share = (v: number) => `<b class="numeric">${Math.round((100 * v) / (white + draw + black || 1))}%</b>`;
   return `${boardSvg(code, card)}
     <div class="sc-legend small muted"><span><i class="sc-k-arrow"></i>engine's first choice</span><span><i class="sc-k-loose"></i>pawn without defender</span>${
       slowPieces(card).length ? `<span><i class="sc-k-slow"></i>slow to get out</span>` : ""
@@ -125,7 +127,7 @@ export function cardHtml(n: number, card: StartCard | null): string {
         [draw, "sc-draw", "Drawn"],
         [black, "sc-black", "Black won"],
       ])}
-      <div class="sc-legend small muted"><span><i class="sc-white"></i>White won</span><span><i class="sc-draw"></i>drawn</span><span><i class="sc-black"></i>Black won</span></div>
+      <div class="sc-legend small muted"><span><i class="sc-white"></i>White won ${share(white)}</span><span><i class="sc-draw"></i>drawn ${share(draw)}</span><span><i class="sc-black"></i>Black won ${share(black)}</span></div>
     </section>
     <p class="small muted">From ${card.games} games of the engine against itself (a few seconds each), ${card.avgMoves ?? "?"} moves on average.</p>`;
 }
