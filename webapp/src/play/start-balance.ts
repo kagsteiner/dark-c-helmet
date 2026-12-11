@@ -9,6 +9,8 @@
 // "as balanced as normal chess" and one at 0.00 "a little better for Black than usual".
 // Differences under about 0.10 are noise, so the middle band is ±0.15 wide around it.
 
+import type { AtlasEntry, AtlasStats } from "../progress/atlas-data.ts";
+
 const PAIRS = 960 * 960;
 const URL_PATH = "960sq/scores.i8";
 
@@ -29,6 +31,26 @@ export function balanceOf(cp: number): Balance {
   if (d > -15) return { band: 0, sentence: "About as balanced as the normal chess start." };
   if (d > -40) return { band: -1, sentence: "A little better for Black than the normal chess start: White's first-move edge is gone." };
   return { band: -2, sentence: "Black is better off than White here, even though White moves first." };
+}
+
+/** The sentence for a Chess960 start (both sides the same), from the engine's games in the atlas.
+ *  The engine scores above hardly tell these starts apart (nearly all are within 0.15 of normal
+ *  chess), their results do. Measured from the average start; normal chess is close to it. */
+export function balanceOfResults(
+  e: Pick<AtlasEntry, "balanceEst" | "sharpnessRank">,
+  s: Pick<AtlasStats, "balance">,
+): Balance {
+  const d = e.balanceEst - s.balance;
+  const band = d >= 0.08 ? 2 : d >= 0.035 ? 1 : d > -0.035 ? 0 : d > -0.08 ? -1 : -2;
+  const balance = {
+    2: "Much better for White than the normal chess start.",
+    1: "A little better for White than the normal chess start.",
+    0: "About as balanced as the normal chess start.",
+    [-1]: "A little better for Black than the normal chess start.",
+    [-2]: "Much better for Black than the normal chess start: White's first-move edge is gone.",
+  }[band];
+  const character = e.sharpnessRank >= 0.8 ? " A sharp position." : e.sharpnessRank <= 0.2 ? " A quiet position." : "";
+  return { band, sentence: balance + character };
 }
 
 /** "+0.32" or "-0.05": the score as pawns for White. */

@@ -2,13 +2,14 @@
 import { placementFromFen } from "../chess/fen.ts";
 import { describeTimeControl, formatClock, formatSeconds, noClock, type Side } from "../play/clocks.ts";
 import { opponentName, type PlayController, type StarLoss } from "../play/controller.ts";
+import { loadAtlas } from "../progress/atlas-data.ts";
 import { showStartCard } from "../start-cards/start-card.ts";
 import { isBookmarked, setBookmarkNote, startName, toggleBookmark } from "../play/bookmarks.ts";
 import { ACHIEVEMENTS, earnedFrom, LEVELS, newIn, type Earned } from "../play/achievements.ts";
 import { loadRecords } from "../play/history.ts";
 import { reportText } from "../play/report.ts";
 import { chooseNewGame } from "../play/new-game.ts";
-import { balanceOf, formatPawns, STANDARD_START_CP, startScore } from "../play/start-balance.ts";
+import { balanceOf, balanceOfResults, formatPawns, STANDARD_START_CP, startScore } from "../play/start-balance.ts";
 import { Board } from "../ui/board.ts";
 import { openBoardThemePicker, openPickerIfRequested } from "../ui/board-theme-picker.ts";
 import { icons } from "../ui/icons.ts";
@@ -184,8 +185,17 @@ export function playScreen(controller: PlayController, engineStatus: () => strin
         line.hidden = true;
         line.title = "";
         if (!key) return;
-        startScore(w!, b!).then((cp) => {
-          if (balanceFor !== key || cp === null) return;
+        // Chess960: from the engine's games (the atlas). Chess 960², or no atlas: the engine's score.
+        Promise.all([w === b ? loadAtlas() : null, startScore(w!, b!)]).then(([atlas, cp]) => {
+          if (balanceFor !== key) return;
+          const e = atlas?.entries[w!];
+          if (atlas && e) {
+            line.textContent = balanceOfResults(e, atlas.stats).sentence;
+            line.title = `${e.games} engine games: White won ${e.white}, ${e.draw} drawn, Black won ${e.black}`;
+            line.hidden = false;
+            return;
+          }
+          if (cp === null) return;
           line.textContent = balanceOf(cp).sentence;
           line.title = `Engine score of this start: ${formatPawns(cp)} (normal chess: ${formatPawns(STANDARD_START_CP)})`;
           line.hidden = false;
