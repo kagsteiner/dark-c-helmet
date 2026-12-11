@@ -65,6 +65,9 @@
   --atlas-white: #d9822b;
   --atlas-black: #3b4cc0;
   --atlas-even: #ecebe6;
+  --atlas-bad: #d92d20;
+  --atlas-good: #1f6fe0;
+  --atlas-both: #eab308;
 }
 
 @media (min-width: 768px) {
@@ -99,6 +102,9 @@
     --atlas-white: #f0a850;
     --atlas-black: #8a9bff;
     --atlas-even: #2e3034;
+    --atlas-bad: #ff5a4f;
+    --atlas-good: #4d9bff;
+    --atlas-both: #ffd23f;
   }
 }
 
@@ -127,4 +133,7 @@
   --atlas-white: #f0a850;
   --atlas-black: #8a9bff;
   --atlas-even: #2e3034;
+  --atlas-bad: #ff5a4f;
+  --atlas-good: #4d9bff;
+  --atlas-both: #ffd23f;
 }

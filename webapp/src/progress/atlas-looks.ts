@@ -117,9 +117,61 @@ const bars: AtlasLook = {
   },
 };
 
-export const LOOKS: AtlasLook[] = [halves(true), halves(false), colourSize(false), colourSize(true), fading, drift, bars];
+/** Seen by one side: red where the opponent wins a lot, grey where many games are drawn, dark
+ *  where this side wins a lot. Wins and losses are each stretched over their usual range, as
+ *  the true shares hardly differ (most games are drawn): unstretched, all tiles would be grey. */
+const DANGER = { loss: "#ff0000", draw: "#a09090", win: "#200000" };
+function danger(side: "w" | "b"): AtlasLook {
+  const white = side === "w";
+  const mix = (a: string, t: number, b: string) => `color-mix(in oklab, ${a} ${pct(t)}, ${b})`;
+  return {
+    id: white ? "danger-w" : "danger-b",
+    name: white ? "Danger for White" : "Danger for Black",
+    help: white
+      ? "You play White. Bright red: Black wins often. Grey: many draws. Almost black: White wins often. Dark red: both win often."
+      : "You play Black. Bright red: White wins often. Grey: many draws. Almost black: Black wins often. Dark red: both win often.",
+    tile(e, s, b) {
+      const w = scale(e.whiteEst, s.whiteQ(0.02), s.whiteQ(0.98));
+      const k = scale(e.blackEst, s.blackQ(0.02), s.blackQ(0.98));
+      const [win, loss] = white ? [w, k] : [k, w];
+      const sum = win + loss;
+      // Colour between "lost" and "won" by their shares, the more the fewer games are drawn.
+      const decided = mix(DANGER.loss, sum ? loss / sum : 0.5, DANGER.win);
+      return rect(b, mix(decided, Math.min(1, sum / 1.4), DANGER.draw));
+    },
+  };
+}
 
-export const DEFAULT_LOOK = "halves";
+/** Seen by one side, only the special positions light up: red where the opponent wins a lot,
+ *  blue where this side does, yellow where both do; average and quiet positions stay pale. */
+function signals(side: "w" | "b"): AtlasLook {
+  const white = side === "w";
+  const mix = (a: string, t: number, b: string) => `color-mix(in oklab, ${a} ${pct(t)}, ${b})`;
+  /** 0 up to the middle of the usual range, then rising to 1. */
+  const lit = (v: number, q: (p: number) => number) => scale(v, q(0.5), q(0.98));
+  return {
+    id: white ? "signals-w" : "signals-b",
+    name: white ? "Signals for White" : "Signals for Black",
+    help: white
+      ? "You play White. Blue: White wins often. Red: Black wins often. Yellow: both do, a sharp position. Pale: nothing special, many draws."
+      : "You play Black. Blue: Black wins often. Red: White wins often. Yellow: both do, a sharp position. Pale: nothing special, many draws.",
+    tile(e, s, b) {
+      const w = lit(e.whiteEst, s.whiteQ), k = lit(e.blackEst, s.blackQ);
+      const [win, loss] = white ? [w, k] : [k, w];
+      const top = Math.max(win, loss);
+      // Yellow only when both stand out about equally: in-between mixes would look muddy.
+      const both = top ? scale(Math.min(win, loss) / top, 0.4, 0.75) : 0;
+      const hue = mix("var(--atlas-both)", both, win >= loss ? "var(--atlas-good)" : "var(--atlas-bad)");
+      return rect(b, mix(hue, top, "var(--atlas-even)"));
+    },
+  };
+}
+
+export const LOOKS: AtlasLook[] = [
+  halves(true), halves(false), signals("w"), signals("b"), danger("w"), danger("b"), colourSize(false), colourSize(true), fading, drift, bars,
+];
+
+export const DEFAULT_LOOK = "signals-w";
 
 export function lookById(id: string | null): AtlasLook {
   return LOOKS.find((l) => l.id === id) ?? LOOKS.find((l) => l.id === DEFAULT_LOOK)!;
@@ -139,7 +191,7 @@ export function exampleEntries(s: AtlasStats): { label: string; entry: AtlasEntr
   };
   return [
     { label: "Quiet", entry: make(0.5, 0.03) },
-    { label: "Sharp", entry: make(0.5, 0.97) },
+    { label: "Sharp", entry: { ...make(0.5, 0.97), whiteEst: s.whiteQ(0.95), blackEst: s.blackQ(0.95) } },
     { label: "Best for White", entry: make(0.97, 0.5) },
     { label: "Best for Black", entry: make(0.03, 0.5) },
   ];
