@@ -57,7 +57,7 @@ export function progressScreen(controller: PlayController): Screen {
             Dark C. Helmet. Position 518, standard chess, has a frame.</p>
           <p class="muted pg-atlas">The same 960 start positions, as the engine played them against itself: which
             are quiet, which are sharp, and which favour White or Black. Tap one to see it.</p>
-          <div class="segmented pg-games" role="radiogroup" aria-label="Opponent">
+          <div class="segmented pg-opp pg-games" role="radiogroup" aria-label="Opponent">
             <label><input type="radio" name="opp" value="" checked>All</label>
             ${OPPONENTS.map((o) => `<label><input type="radio" name="opp" value="${o}">${o === "engine" ? "Engine" : o}</label>`).join("")}
           </div>
@@ -249,7 +249,7 @@ export function progressScreen(controller: PlayController): Screen {
         renderDetail();
         $(".pg-detail").scrollIntoView({ block: "nearest", behavior: "smooth" });
       });
-      root.querySelector(".segmented")!.addEventListener("change", (e) => {
+      root.querySelector(".pg-opp")!.addEventListener("change", (e) => {
         const v = (e.target as HTMLInputElement).value;
         filter = v || null;
         render();
