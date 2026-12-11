@@ -61,6 +61,10 @@
   --progress-1: #9fe1cb;
   --progress-2: #1d9e75;
   --progress-3: #085041;
+  /* Atlas (progress/atlas-looks.ts): White's wins, Black's wins, neither. */
+  --atlas-white: #d9822b;
+  --atlas-black: #3b4cc0;
+  --atlas-even: #ecebe6;
 }
 
 @media (min-width: 768px) {
@@ -92,6 +96,9 @@
     --progress-1: #23624f;
     --progress-2: #2fa37c;
     --progress-3: #8fe6c6;
+    --atlas-white: #f0a850;
+    --atlas-black: #8a9bff;
+    --atlas-even: #2e3034;
   }
 }
 
@@ -117,4 +124,7 @@
   --progress-1: #23624f;
   --progress-2: #2fa37c;
   --progress-3: #8fe6c6;
+  --atlas-white: #f0a850;
+  --atlas-black: #8a9bff;
+  --atlas-even: #2e3034;
 }

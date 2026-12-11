@@ -17,6 +17,7 @@ import argparse, json, re, subprocess, sys, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from atlas import write_atlas  # noqa: E402
 from run import CARDS, DATA, ROOT, log, parse_positions, start_board, stats  # noqa: E402
 
 GAMES = DATA / "games"
@@ -125,6 +126,7 @@ def main():
             subprocess.run(cmd, cwd=WORK, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
         except KeyboardInterrupt:
             log("more games: stopped by Ctrl-C (the running batch is dropped)")
+            write_atlas()
             return
 
         new = {n: [] for n in batch}
@@ -146,6 +148,7 @@ def main():
             f"{time.time() - t0:.0f} s; {done}/{len(todo)} positions")
     if done == len(todo):
         log(f"more games: all positions have {a.target} games")
+    write_atlas()
 
 
 if __name__ == "__main__":
