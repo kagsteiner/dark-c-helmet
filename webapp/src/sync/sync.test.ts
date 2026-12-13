@@ -69,6 +69,9 @@ test("merge: the newest board colours win, and a device without them keeps them"
 test("cleanData checks the board colours", () => {
   assert.deepEqual(cleanData(data({ board: { theme: "ice", color: "#5B8FB0", changed: 1 } })).board, { theme: "ice", color: "#5B8FB0", changed: 1 });
   assert.throws(() => cleanData(data({ board: { theme: "ice", color: "red", changed: 1 } })));
+  const shown = { theme: "ice", color: "#5B8FB0", coords: false, clues: true, changed: 1 };
+  assert.deepEqual(cleanData(data({ board: shown })).board, shown);
+  assert.throws(() => cleanData(data({ board: { ...shown, coords: "no" } as never })));
   assert.throws(() => cleanData(data({ board: { theme: "<b>", color: "#000000", changed: 1 } })));
 });
 

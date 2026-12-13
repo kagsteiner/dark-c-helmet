@@ -85,6 +85,13 @@
   background: none;
 }
 
+.tp-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1) var(--space-4);
+}
+
 @media (min-width: 768px) and (min-aspect-ratio: 1/1) {
   .theme-picker {
     left: auto;

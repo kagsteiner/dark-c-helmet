@@ -2,7 +2,7 @@
 // in view and recolours as you swipe, tap a swatch or press the arrow keys. "Use this" keeps the
 // colours; Cancel, Escape or leaving the screen goes back to the saved ones.
 import { applyBoardTheme, BOARD_THEMES, CUSTOM_ID, findTheme, themeFromColor, type BoardTheme } from "../board-themes.ts";
-import { settings, updateSettings } from "../settings.ts";
+import { applyBoardDisplay, settings, updateSettings } from "../settings.ts";
 import { notifyLocalChange } from "../sync/changes.ts";
 import "../styles/board-theme-picker.css";
 
@@ -46,8 +46,23 @@ export function openBoardThemePicker(): void {
     </div>
     <div class="tp-swatches" role="radiogroup" aria-label="Board colours">
       ${ids.map((id, i) => `<button type="button" class="tp-swatch${id === CUSTOM_ID ? " custom" : ""}" role="radio" data-index="${i}" aria-label="${theme(i).name}"></button>`).join("")}
+    </div>
+    <div class="tp-toggles">
+      <label class="check"><input type="checkbox" data-toggle="showCoords"${saved.showCoords ? " checked" : ""}>Coordinates</label>
+      <label class="check"><input type="checkbox" data-toggle="showClues"${saved.showClues ? " checked" : ""}>Legal moves and check</label>
     </div>`;
   document.body.append(panel);
+
+  // The toggles preview like the colours: kept by "Use this", undone by Cancel.
+  let showCoords = saved.showCoords;
+  let showClues = saved.showClues;
+  for (const box of panel.querySelectorAll<HTMLInputElement>("[data-toggle]")) {
+    box.addEventListener("change", () => {
+      if (box.dataset.toggle === "showCoords") showCoords = box.checked;
+      else showClues = box.checked;
+      applyBoardDisplay(showCoords, showClues);
+    });
+  }
 
   const swatches = [...panel.querySelectorAll<HTMLButtonElement>(".tp-swatch")];
   const custom = panel.querySelector<HTMLLabelElement>(".tp-custom")!;
@@ -75,9 +90,12 @@ export function openBoardThemePicker(): void {
 
   const close = (keep: boolean) => {
     if (keep) {
-      updateSettings({ boardTheme: ids[index], boardColor: color, boardChanged: Date.now() });
+      updateSettings({ boardTheme: ids[index], boardColor: color, showCoords, showClues, boardChanged: Date.now() });
       notifyLocalChange(); // with sync on, the other devices get the colours too
-    } else applyBoardTheme(findTheme(saved.boardTheme, saved.boardColor));
+    } else {
+      applyBoardTheme(findTheme(saved.boardTheme, saved.boardColor));
+      applyBoardDisplay(saved.showCoords, saved.showClues);
+    }
     panel.remove();
     document.removeEventListener("keydown", onKey);
     window.removeEventListener("hashchange", onLeave);
@@ -103,7 +121,7 @@ export function openBoardThemePicker(): void {
   // Swipe left or right anywhere on the panel (not on the colour field).
   let startX: number | null = null;
   panel.addEventListener("pointerdown", (e) => {
-    startX = (e.target as Element).closest("input") ? null : e.clientX;
+    startX = (e.target as Element).closest("input, label") ? null : e.clientX;
   });
   panel.addEventListener("pointerup", (e) => {
     if (startX === null) return;
@@ -113,7 +131,7 @@ export function openBoardThemePicker(): void {
   });
 
   const onKey = (e: KeyboardEvent) => {
-    if ((e.target as Element).closest?.("input")) return;
+    if ((e.target as Element).closest?.("input:not([type=checkbox])")) return;
     if (e.key === "ArrowLeft") step(-1);
     else if (e.key === "ArrowRight") step(1);
     else if (e.key === "Escape") close(false);

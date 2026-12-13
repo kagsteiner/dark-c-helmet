@@ -10,7 +10,8 @@ export interface SyncData {
   bookmarks: Bookmark[];
   /** The Fischer easter egg has been shown. */
   egg: boolean;
-  /** Board colours (settings boardTheme, boardColor); the newest choice wins. Missing from
+  /** Board colours and display (settings boardTheme, boardColor, showCoords, showClues); the
+   *  newest choice wins. Missing from
    *  older app versions and from players who never chose. */
   board?: BoardChoice;
 }
@@ -18,6 +19,9 @@ export interface SyncData {
 export interface BoardChoice {
   theme: string;
   color: string;
+  /** Coordinates and clues shown; missing from older app versions (then each device keeps its own). */
+  coords?: boolean;
+  clues?: boolean;
   /** When it was chosen (ms since 1970). */
   changed: number;
 }
@@ -192,7 +196,12 @@ function cleanBoard(v: unknown): BoardChoice {
   need(typeof b.theme === "string" && /^[a-z]{1,20}$/.test(b.theme));
   need(typeof b.color === "string" && /^#[0-9a-f]{6}$/i.test(b.color));
   need(isTime(b.changed));
-  return { theme: b.theme as string, color: b.color as string, changed: b.changed as number };
+  need(b.coords === undefined || typeof b.coords === "boolean");
+  need(b.clues === undefined || typeof b.clues === "boolean");
+  const clean: BoardChoice = { theme: b.theme as string, color: b.color as string, changed: b.changed as number };
+  if (b.coords !== undefined) clean.coords = b.coords as boolean;
+  if (b.clues !== undefined) clean.clues = b.clues as boolean;
+  return clean;
 }
 
 export const countLiveBookmarks = (data: Pick<SyncData, "bookmarks">): number => data.bookmarks.filter((m) => !m.deleted).length;

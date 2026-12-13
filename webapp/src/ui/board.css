@@ -102,6 +102,14 @@
   margin-top: 0.5cqi;
 }
 
+/* Board settings in the colour picker (settings.ts sets these on <html>). */
+[data-no-coords] .board-coords,
+[data-no-clues] .mark.target,
+[data-no-clues] .mark.target-capture,
+[data-no-clues] .mark.check {
+  display: none;
+}
+
 .board-arrows .arrow {
   stroke: var(--arrow);
   stroke-width: 0.16;

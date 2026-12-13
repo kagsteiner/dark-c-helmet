@@ -67,7 +67,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 async function readLocal(): Promise<SyncData> {
   const data: SyncData = { results: await loadRecords(), bookmarks: await loadBookmarkEntries(), egg: !!(await load<boolean>(EGG_KEY)) };
   const s = settings();
-  if (s.boardChanged) data.board = { theme: s.boardTheme, color: s.boardColor, changed: s.boardChanged };
+  if (s.boardChanged) data.board = { theme: s.boardTheme, color: s.boardColor, coords: s.showCoords, clues: s.showClues, changed: s.boardChanged };
   return data;
 }
 
@@ -88,7 +88,15 @@ async function exchange(code: string, create: boolean): Promise<void> {
   await storeBookmarkEntries(merged.bookmarks);
   if (merged.egg && !local.egg) await save(EGG_KEY, true);
   const b = merged.board;
-  if (b && b.changed > (local.board?.changed ?? 0)) updateSettings({ boardTheme: b.theme, boardColor: b.color, boardChanged: b.changed });
+  if (b && b.changed > (local.board?.changed ?? 0)) {
+    updateSettings({
+      boardTheme: b.theme,
+      boardColor: b.color,
+      boardChanged: b.changed,
+      ...(b.coords !== undefined && { showCoords: b.coords }),
+      ...(b.clues !== undefined && { showClues: b.clues }),
+    });
+  }
 }
 
 /** Turns sync on with a new code. */
