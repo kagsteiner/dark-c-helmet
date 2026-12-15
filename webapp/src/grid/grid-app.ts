@@ -27,7 +27,7 @@ import { overMarks, squarePos, underMarks } from "./marks.ts";
 import { describeWin, forcingEnd, type LineMove } from "./threat-text.ts";
 import { normalSan, parsePgn, writePgn, type Annotation, type PgnMove } from "./pgn.ts";
 import {
-  assess, branchPoint, MOVE_MARK_NAG, MOVE_MARK_TITLE, MOVE_MARKS, POS_MARK_NAG, POS_MARK_TITLE, POS_MARKS, scoreText, scoreValue, walk,
+  assess, branchPoint, MOVE_MARK_NAG, MOVE_MARK_TITLE, MOVE_MARKS, POS_MARK_NAG, POS_MARK_TITLE, POS_MARKS, scoreText, scoreValue, showInGrid, walk,
   whiteScore, type Ghost, type GNode, type MoveMark, type Origin, type PosMark, type Score,
 } from "./tree.ts";
 import "./grid.css";
@@ -280,7 +280,7 @@ export async function mountGrid(
     gameNode = n;
     selected = n;
     played = n.ply;
-    for (let p: GNode | null = n; p; p = p.parent) p.hidden = false;
+    showInGrid(n);
     kind = "game";
     over = !gameRunning();
     locked = !over;
@@ -401,7 +401,7 @@ export async function mountGrid(
       if (lineMoves.length) {
         addLine(root!, lineMoves, "user"); // root: set by openGame
         selected = alongLine();
-        for (let p: GNode | null = selected; p; p = p.parent) p.hidden = false;
+        showInGrid(selected);
       }
     } else if (!last || !open(last)) sample();
   } else if (fromLine !== null) {
@@ -704,15 +704,9 @@ export async function mountGrid(
   input.setMode("move");
 
   function select(n: GNode): void {
-    // A board inside a hidden line (reached with the arrow keys): the line shows again.
-    let shown = false;
-    for (let p: GNode | null = n; p; p = p.parent) {
-      if (p.hidden) {
-        p.hidden = false;
-        shown = true;
-      }
-    }
-    if (shown) persist();
+    // A board in a hidden or collapsed line (reached with a move on the large board, a move
+    // button or the arrow keys): the line shows again.
+    if (showInGrid(n)) persist();
     if (n !== selected) {
       suggestions = null;
       // Suggestions belong to their board: leaving it drops a search still running.
@@ -1276,7 +1270,6 @@ export async function mountGrid(
       const sib = selected.parent.children;
       const i = sib.indexOf(selected) + (e.key === "ArrowDown" ? 1 : -1);
       if (sib[i]) {
-        selected.parent.expanded = true;
         select(sib[i]);
       }
     } else return;
@@ -1314,7 +1307,7 @@ export async function mountGrid(
   $(".ag-collapse").addEventListener("click", () => {
     walk(root, (n) => (n.expanded = false));
     // Keep the selected board visible.
-    for (let n: GNode | null = selected; n?.parent; n = n.parent) if (n.parent.children[0] !== n) n.parent.expanded = true;
+    showInGrid(selected);
     persist();
     draw();
   });
@@ -1834,7 +1827,7 @@ export async function mountGrid(
     walk(root, (n) => {
       if (n.review && n.parent) n.parent.expanded = true;
     });
-    for (let n: GNode | null = selected; n?.parent; n = n.parent) if (n.parent.children[0] !== n) n.parent.expanded = true;
+    showInGrid(selected);
   }
 
   function markName(m: MoveMark): string {

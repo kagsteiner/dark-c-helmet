@@ -214,6 +214,24 @@ export function branchPoint(n: GNode): GNode | null {
   return null;
 }
 
+/** Makes sure `n` has a board in the grid: the lines on the way to it are no longer hidden, and
+ *  the alternatives are shown where its line branches off. Other collapsed lines stay so.
+ *  True when something changed. */
+export function showInGrid(n: GNode): boolean {
+  let changed = false;
+  for (let p: GNode | null = n; p; p = p.parent) {
+    if (p.hidden) {
+      p.hidden = false;
+      changed = true;
+    }
+    if (p.parent && !p.parent.expanded && p.parent.children[0] !== p) {
+      p.parent.expanded = true;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 export function walk(n: GNode, f: (n: GNode) => void): void {
   f(n);
   for (const c of n.children) walk(c, f);

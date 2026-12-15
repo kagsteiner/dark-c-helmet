@@ -4,7 +4,7 @@ import { placementFromFen } from "../chess/fen.ts";
 import { features } from "./features.ts";
 import { normalSan, parsePgn, writePgn } from "./pgn.ts";
 import { describeWin, forcingEnd } from "./threat-text.ts";
-import { assess, barFraction, branchPoint, chosenLine, hiddenLine, layout, type GNode } from "./tree.ts";
+import { assess, barFraction, branchPoint, chosenLine, hiddenLine, layout, showInGrid, type GNode } from "./tree.ts";
 
 let id = 0;
 function node(parent: GNode | null, san = "x", fen = ""): GNode {
@@ -249,6 +249,26 @@ test("hidden line: one small board ends the row; its branches add up", () => {
   const row = l.cells.filter((c) => c.node === other);
   assert.equal(row.length, 1);
   assert.ok(row[0].folded);
+});
+
+test("showInGrid: opens the collapsed lines on the way to a board, and no others", () => {
+  const root = node(null);
+  const a1 = node(root);
+  const a2 = node(a1);
+  node(a1); // an alternative elsewhere: stays collapsed
+  const b1 = node(root); // collapsed at the root…
+  node(b1);
+  const b2 = node(b1); // …and again inside that line
+  const b3 = node(b2);
+  for (const n of [root, a1, b1, b2]) n.expanded = false;
+  const drawn = (n: GNode) => layout(root).cells.some((c) => c.node === n);
+  assert.equal(showInGrid(a2), false); // on the main line: nothing to open
+  assert.ok(!drawn(b3));
+  assert.equal(showInGrid(b3), true);
+  assert.ok(drawn(b3));
+  assert.equal(a1.expanded, false);
+  assert.equal(b2.expanded, false); // b3 is its first move
+  assert.equal(showInGrid(b3), false);
 });
 
 test("assess: a move marked not needed is left out (a cutoff by hand)", () => {
