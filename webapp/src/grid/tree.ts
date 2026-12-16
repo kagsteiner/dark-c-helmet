@@ -317,6 +317,31 @@ export function assess(root: GNode): Map<GNode, Assessment> {
   return out;
 }
 
+/** Sorts the moves from every position whose moves all have a mark (their own, or one that
+ *  follows from the lines after them): the best for the side to move first, equal ones in the
+ *  order they had. Moves marked "not needed" go last. A position with an open move stays as it
+ *  is, and the moves of `fixed` (played in the game) stay first. Returns how many positions
+ *  changed; with `dry` nothing is moved. */
+export function sortByMarks(root: GNode, fixed: ReadonlySet<GNode>, dry = false): number {
+  const marks = assess(root);
+  const value = (n: GNode): number | undefined => {
+    const m = marks.get(n)!.mark;
+    return n.attention || !m ? undefined : POS_MARK_ORDER[m];
+  };
+  let changed = 0;
+  walk(root, (n) => {
+    const moves = n.children.filter((c) => !c.cut);
+    if (n.children.length < 2 || moves.some((c) => value(c) === undefined)) return;
+    const sign = n.fen.split(" ")[1] === "w" ? 1 : -1;
+    const rank = (c: GNode) => (fixed.has(c) ? 0 : c.cut ? 2 : 1);
+    const sorted = [...n.children].sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? sign * (value(b)! - value(a)!) : 0));
+    if (sorted.every((c, i) => c === n.children[i])) return;
+    changed++;
+    if (!dry) n.children = sorted;
+  });
+  return changed;
+}
+
 /** The positions on the line the marks choose, by the move that leads to them: from the top of
  *  each settled part of the tree (a settled position whose parent is open) along the best
  *  moves. Lines the marks refute are left out. */

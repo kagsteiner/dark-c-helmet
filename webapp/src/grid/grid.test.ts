@@ -4,7 +4,7 @@ import { placementFromFen } from "../chess/fen.ts";
 import { features } from "./features.ts";
 import { normalSan, parsePgn, writePgn } from "./pgn.ts";
 import { describeWin, forcingEnd } from "./threat-text.ts";
-import { assess, barFraction, branchPoint, chosenLine, hiddenLine, layout, showInGrid, type GNode } from "./tree.ts";
+import { assess, barFraction, branchPoint, chosenLine, hiddenLine, layout, showInGrid, sortByMarks, type GNode } from "./tree.ts";
 
 let id = 0;
 function node(parent: GNode | null, san = "x", fen = ""): GNode {
@@ -312,4 +312,48 @@ test("branchPoint: where a line branches off, one level at a time", () => {
   assert.equal(branchPoint(d5), null);
   assert.deepEqual([a1.children[0], b3.children[0]], [b2, d4]);
   assert.equal(branchPoint(a2), a2); // the old main line is now the side line
+});
+
+test("sortByMarks: best move for the side to move first, only where every move has a mark", () => {
+  const sans = (n: GNode) => n.children.map((c) => c.san);
+  const none = new Set<GNode>();
+  const add = (p: GNode, san: string, fen: string, mark: GNode["posMark"]) => {
+    const n = node(p, san, fen);
+    n.posMark = mark;
+    return n;
+  };
+  for (const [side, want] of [["w", ["c", "b", "a"]], ["b", ["a", "b", "c"]]] as const) {
+    const root = node(null, "r", `p ${side}`);
+    add(root, "b", "p x", "+/-");
+    add(root, "a", "p x", "-");
+    add(root, "c", "p x", "+");
+    assert.equal(sortByMarks(root, none, true), 1);
+    assert.deepEqual(sans(root), ["b", "a", "c"]); // dry: nothing moved
+    assert.equal(sortByMarks(root, none), 1);
+    assert.deepEqual(sans(root), want);
+    assert.equal(sortByMarks(root, none), 0);
+  }
+
+  // Marks that follow from later moves count; equal ones keep their order; "not needed" goes last.
+  const root = node(null, "r", "p w");
+  const cut = add(root, "cut", "p b", null);
+  cut.cut = true;
+  add(root, "e1", "p b", "0");
+  const d = node(root, "d", "p b"); // Black chooses: worth +/-
+  add(d, "x", "p w", "++");
+  add(d, "y", "p w", "+/-");
+  const e2 = add(root, "e2", "p b", "0");
+  assert.equal(sortByMarks(root, none), 2);
+  assert.deepEqual(sans(root), ["d", "e1", "e2", "cut"]);
+  assert.deepEqual(sans(d), ["y", "x"]);
+
+  // A move played in the game stays first.
+  assert.equal(sortByMarks(root, new Set([e2])), 1);
+  assert.deepEqual(sans(root), ["e2", "d", "e1", "cut"]);
+
+  // An open move (no mark, unclear, needs attention): the position is left alone.
+  for (const open of [() => (e2.posMark = null), () => (e2.posMark = "∞"), () => ((e2.posMark = "0"), (e2.attention = true))]) {
+    open();
+    assert.equal(sortByMarks(root, none), 0);
+  }
 });

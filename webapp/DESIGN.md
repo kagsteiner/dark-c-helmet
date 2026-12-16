@@ -266,7 +266,9 @@ Analysis screen would show one line at a time. Analysis is the post mortem of th
 played; Explore holds documents: named explorations you keep and come back to. In the
 navigation as "Explore" (route `#/grid`; `#/explore` is the background book explorer, reached
 from Settings). It opens the last exploration, as an editor reopens the last document;
-"Explorations…" lists them all (with a small board: the end of the main line), "New…" starts
+The bar starts with the exploration's name; what is used once per exploration sits in the
+"Explorations" menu (Open, New, Import, Export), "Expand all" and "Collapse all" in "Lines".
+"Open…" lists them all (with a small board: the end of the main line), "New…" starts
 one from the start position, a pasted FEN or PGN, or a Chess960 start (a number, or random).
 Also reached with "Explore from here" on the Analysis screen and "Explore" in Setup
 (`#/grid?fen=…&chess960=1` starts a new exploration there). On phones: the board with the
@@ -278,6 +280,10 @@ lines as moves, without the grid. Code: `src/grid/` (`grid-app.ts` builds the sc
   connectors never cross). A badge above a board hides or shows its alternatives. "Swap
   sides" puts Black at the bottom (all boards, the marks and the bars; saved per analysis;
   "Explore from here" takes over the Analysis screen's orientation).
+- **Sort by marks:** in the whole tree, wherever every move from a position has a mark (its own
+  or a derived one), the best for the side to move goes first; equal ones keep their order,
+  "not needed" moves go last, moves played in the game stay first. A position with an open,
+  unclear or "needs attention" move is left alone (`sortByMarks` in `tree.ts`).
 - **Each board:** an evaluation bar as in broadcasts (black on top, white from the bottom,
   half and half at 0.0, linear to ±8 or a mate); analysis marks on the board itself (red
   glow: king in danger; red dot: weak pawn; green arrow: passed pawn; red ring: piece lost in

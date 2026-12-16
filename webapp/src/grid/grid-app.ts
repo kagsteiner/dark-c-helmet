@@ -27,8 +27,8 @@ import { overMarks, squarePos, underMarks } from "./marks.ts";
 import { describeWin, forcingEnd, type LineMove } from "./threat-text.ts";
 import { normalSan, parsePgn, writePgn, type Annotation, type PgnMove } from "./pgn.ts";
 import {
-  assess, branchPoint, MOVE_MARK_NAG, MOVE_MARK_TITLE, MOVE_MARKS, POS_MARK_NAG, POS_MARK_TITLE, POS_MARKS, scoreText, scoreValue, showInGrid, walk,
-  whiteScore, type Ghost, type GNode, type MoveMark, type Origin, type PosMark, type Score,
+  assess, branchPoint, MOVE_MARK_NAG, MOVE_MARK_TITLE, MOVE_MARKS, POS_MARK_NAG, POS_MARK_TITLE, POS_MARKS, scoreText, scoreValue, showInGrid, sortByMarks,
+  walk, whiteScore, type Ghost, type GNode, type MoveMark, type Origin, type PosMark, type Score,
 } from "./tree.ts";
 import "./grid.css";
 
@@ -429,17 +429,13 @@ export async function mountGrid(
   const originalTitle = document.title; // restored when leaving the screen
   app.innerHTML = `
     <header class="ag-bar">
-      <strong class="ag-title">Explore</strong>
-      <input class="ag-name" type="text" spellcheck="false" title="Name of this exploration" />
-      <button class="ag-library btn-secondary">Explorations…</button>
-      <button class="ag-new btn-secondary">New…</button>
-      <button class="ag-import btn-secondary">Import PGN</button>
-      <button class="ag-export btn-secondary">Export PGN</button>
+      <input class="ag-name" type="text" spellcheck="false" aria-label="Name of this exploration" title="Name of this exploration" />
+      <button class="ag-files btn-secondary ag-drop" aria-haspopup="menu" aria-expanded="false">Explorations</button>
       <input class="ag-file" type="file" accept=".pgn,text/plain" hidden />
       <span class="ag-sep"></span>
+      <button class="ag-lines btn-secondary ag-drop" aria-haspopup="menu" aria-expanded="false">Lines</button>
+      <button class="ag-sort btn-secondary">Sort by marks</button>
       <label class="ag-size">Size <input type="range" min="56" max="200" step="4" value="96" /></label>
-      <button class="ag-expand btn-secondary">Expand all</button>
-      <button class="ag-collapse btn-secondary">Collapse all</button>
       <button class="ag-flip btn-icon" aria-label="Swap sides" title="Swap sides: Black or White at the bottom">${icons.flip}</button>
       <span class="ag-spacer"></span>
       <select class="ag-kind" aria-label="Kind of analysis" title="An opening study, or a correspondence game you play">
@@ -537,6 +533,8 @@ export async function mountGrid(
             <li>Position marks work backwards: a position gets the best mark of the lines after it
               (outlined), and a thick line follows the moves they choose. Marks you set yourself
               (solid) always win. ∞ (unclear) leaves everything before it open.</li>
+            <li>"Sort by marks" puts the best move on top wherever all moves from a position have
+              a mark. Moves played in the game stay first.</li>
           </ul>
           <h4>Study or game</h4>
           <ul>
@@ -569,7 +567,7 @@ export async function mountGrid(
           <button value="cancel" type="submit" class="btn-secondary">Cancel</button>
           <button value="sample" type="submit" class="btn-secondary">Load the sample</button>
         </p>
-        <p class="muted">The current exploration stays in the list (Explorations…). For a position
+        <p class="muted">The current exploration stays in the list (Explorations → Open…). For a position
           you set up on the board, use Setup → Explore.</p>
       </form>
     </dialog>
@@ -740,6 +738,7 @@ export async function mountGrid(
       } else if (revealSelectedOnDraw) grid.reveal(selected);
       revealSelectedOnDraw = false;
       drawPanel();
+      drawSort();
       drawGame();
       drawReview();
     });
@@ -1141,33 +1140,63 @@ export async function mountGrid(
   menu.hidden = true;
   app.append(menu);
 
+  /** The toolbar button whose menu is open (null: none, or a board's context menu). */
+  let menuButton: HTMLElement | null = null;
+
   function closeMenu(): void {
     menu.hidden = true;
     menu.replaceChildren();
+    menuButton?.setAttribute("aria-expanded", "false");
+    menuButton = null;
+  }
+
+  function item(text: string, run: () => void, opts: { disabled?: boolean; danger?: boolean; check?: boolean; title?: string } = {}): void {
+    const b = document.createElement("button");
+    b.setAttribute("role", "menuitem");
+    b.textContent = text;
+    if (opts.title) b.title = opts.title;
+    if (opts.check !== undefined) {
+      const c = document.createElement("span");
+      c.className = "check";
+      c.textContent = opts.check ? "✓" : "";
+      b.append(c);
+    }
+    if (opts.danger) b.classList.add("danger");
+    b.disabled = !!opts.disabled;
+    b.addEventListener("click", () => {
+      closeMenu();
+      run();
+    });
+    menu.append(b);
+  }
+
+  const line = () => menu.append(document.createElement("hr"));
+
+  /** Shows the filled menu at a point, inside the window also near its right and bottom edges. */
+  function showMenu(x: number, y: number): void {
+    menu.hidden = false;
+    const r = menu.getBoundingClientRect();
+    menu.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + "px";
+    menu.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + "px";
+    menu.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+  }
+
+  /** A toolbar button that opens a menu below itself; a second click closes it. */
+  function dropDown(button: HTMLElement, fill: () => void): void {
+    button.addEventListener("click", () => {
+      const open = menuButton === button;
+      closeMenu();
+      if (open) return;
+      fill();
+      menuButton = button;
+      button.setAttribute("aria-expanded", "true");
+      const r = button.getBoundingClientRect();
+      showMenu(r.left, r.bottom);
+    });
   }
 
   function openMenu(n: GNode, where: "board" | "hidden" | "ghost", x: number, y: number): void {
     closeMenu();
-    const item = (text: string, run: () => void, opts: { disabled?: boolean; danger?: boolean; check?: boolean; title?: string } = {}) => {
-      const b = document.createElement("button");
-      b.setAttribute("role", "menuitem");
-      b.textContent = text;
-      if (opts.title) b.title = opts.title;
-      if (opts.check !== undefined) {
-        const c = document.createElement("span");
-        c.className = "check";
-        c.textContent = opts.check ? "✓" : "";
-        b.append(c);
-      }
-      if (opts.danger) b.classList.add("danger");
-      b.disabled = !!opts.disabled;
-      b.addEventListener("click", () => {
-        closeMenu();
-        run();
-      });
-      menu.append(b);
-    };
-    const line = () => menu.append(document.createElement("hr"));
     if (where === "board") {
       select(n);
       panelTop();
@@ -1209,16 +1238,12 @@ export async function mountGrid(
         draw();
       }, { danger: true });
     }
-    menu.hidden = false;
-    // Inside the window, also near its right and bottom edges.
-    const r = menu.getBoundingClientRect();
-    menu.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + "px";
-    menu.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + "px";
-    menu.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    showMenu(x, y);
   }
 
   const onMenuAway = (e: Event) => {
-    if (!menu.hidden && !menu.contains(e.target as Node)) closeMenu();
+    const t = e.target as Node;
+    if (!menu.hidden && !menu.contains(t) && !menuButton?.contains(t)) closeMenu(); // its button closes it itself
   };
   document.addEventListener("pointerdown", onMenuAway, true);
   window.addEventListener("blur", closeMenu);
@@ -1251,7 +1276,11 @@ export async function mountGrid(
   $(".ag-delete").addEventListener("click", () => deleteFrom(selected));
   const onKey = (e: KeyboardEvent) => {
     if (!menu.hidden) {
-      if (e.key === "Escape") closeMenu();
+      if (e.key === "Escape") {
+        const back = menuButton;
+        closeMenu();
+        back?.focus();
+      }
       else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         const items = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
         const i = items.indexOf(document.activeElement as HTMLButtonElement);
@@ -1299,18 +1328,46 @@ export async function mountGrid(
     persist();
     draw();
   });
-  $(".ag-expand").addEventListener("click", () => {
+  dropDown($(".ag-files"), () => {
+    item("Open…", () => void openLibrary());
+    item("New…", openNew);
+    if (phone.matches) return;
+    line();
+    item("Import PGN…", () => fileInput.click());
+    item("Export PGN", exportPgn);
+  });
+  dropDown($(".ag-lines"), () => {
+    item("Expand all", expandAll);
+    item("Collapse all", collapseAll);
+  });
+
+  const sortBtn = $<HTMLButtonElement>(".ag-sort");
+  sortBtn.addEventListener("click", () => {
+    if (!sortByMarks(root, playedNodes())) return;
+    showInGrid(selected); // its line may have left the top row
+    persist();
+    revealSelectedOnDraw = true;
+    draw();
+  });
+  function drawSort(): void {
+    sortBtn.disabled = !sortByMarks(root, playedNodes(), true);
+    sortBtn.title = sortBtn.disabled
+      ? "Nothing to sort: wherever all moves from a position have a mark, the best one is on top"
+      : "Best move on top, wherever all moves from a position have a mark";
+  }
+
+  function expandAll(): void {
     walk(root, (n) => (n.expanded = true));
     persist();
     draw();
-  });
-  $(".ag-collapse").addEventListener("click", () => {
+  }
+  function collapseAll(): void {
     walk(root, (n) => (n.expanded = false));
     // Keep the selected board visible.
     showInGrid(selected);
     persist();
     draw();
-  });
+  }
 
   /** Switches to another tree: drops the engine's work on the old one. */
   async function switched(): Promise<void> {
@@ -1326,7 +1383,7 @@ export async function mountGrid(
   }
 
   const newDialog = $<HTMLDialogElement>(".ag-new-dialog");
-  $(".ag-new").addEventListener("click", () => {
+  function openNew(): void {
     app.querySelector<HTMLInputElement>('input[name="ag-kind"][value="study"]')!.checked = true;
     newKindChanged();
     $<HTMLInputElement>(".ag-new-name").value = `Exploration ${today()}`;
@@ -1336,7 +1393,7 @@ export async function mountGrid(
     $(".ag-fen-error").textContent = "";
     newDialog.returnValue = "";
     newDialog.showModal();
-  });
+  }
   /** The kind picked in the New dialog. */
   function newKind(): AnalysisKind {
     return app.querySelector<HTMLInputElement>('input[name="ag-kind"]:checked')?.value === "game" ? "game" : "study";
@@ -1390,11 +1447,11 @@ export async function mountGrid(
   }
 
   const libDialog = $<HTMLDialogElement>(".ag-library-dialog");
-  $(".ag-library").addEventListener("click", async () => {
+  async function openLibrary(): Promise<void> {
     persistNow();
     await drawLibrary();
     libDialog.showModal();
-  });
+  }
 
   /** A small board of an exploration: the end of its main line (its start would look the
    *  same for every opening). */
@@ -1481,7 +1538,7 @@ export async function mountGrid(
     return { nags, comment: [n.comment.trim(), ...cmds].filter(Boolean).join(" ") };
   }
 
-  $(".ag-export").addEventListener("click", () => {
+  function exportPgn(): void {
     const d = new Date();
     const tags: [string, string][] = [
       ["Event", analysisName],
@@ -1500,10 +1557,9 @@ export async function mountGrid(
     a.download = (analysisName.replace(/[^\w\- ]+/g, "").trim() || "analysis") + ".pgn";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  });
+  }
 
   const fileInput = $<HTMLInputElement>(".ag-file");
-  $(".ag-import").addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", async () => {
     const file = fileInput.files?.[0];
     fileInput.value = "";

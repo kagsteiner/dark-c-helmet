@@ -19,11 +19,6 @@
   flex-wrap: wrap;
 }
 
-.ag-title {
-  font-size: var(--text-title);
-  margin-right: var(--space-4);
-}
-
 .ag-tag {
   font-size: var(--text-small);
   font-weight: var(--weight-regular);
@@ -648,8 +643,10 @@
 
 /* ---- Top bar additions ---- */
 
+/* The name is the page's heading: as wide as it needs to be. */
 .ag-bar .ag-name {
   font: inherit;
+  font-size: var(--text-title);
   font-weight: var(--weight-strong);
   padding: var(--space-1) var(--space-2);
   border: 1px solid transparent;
@@ -659,6 +656,27 @@
   flex: 0 0 14em;
   width: 14em;
   min-height: 0;
+}
+
+@supports (field-sizing: content) {
+  .ag-bar .ag-name {
+    field-sizing: content;
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 6em;
+    max-width: 16em;
+    text-overflow: ellipsis;
+  }
+}
+
+/* A button that opens a menu. */
+.ag-drop::after {
+  content: "▾";
+  margin-left: var(--space-1);
+}
+
+.ag-drop[aria-expanded="true"] {
+  background: var(--hairline);
 }
 
 .ag-bar .ag-name:hover,
@@ -1119,13 +1137,10 @@
   .ag-grid,
   .ag-split,
   .ag-help,
-  .ag-title,
   .ag-sep,
   .ag-size,
-  .ag-expand,
-  .ag-collapse,
-  .ag-import,
-  .ag-export,
+  .ag-lines,
+  .ag-sort,
   .ag-next {
     display: none;
   }
@@ -1139,6 +1154,7 @@
   .ag-bar .ag-name {
     flex: 1 1 8em;
     min-width: 0;
+    max-width: none;
   }
 
   .ag-vars {
