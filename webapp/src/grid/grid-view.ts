@@ -243,7 +243,9 @@ export class GridView {
       p.textContent = a.mark;
       p.title = a.own
         ? "Your assessment: " + POS_MARK_TITLE[a.mark] + (a.derived && a.derived !== a.mark ? `\nYour lines after it say: ${a.derived}` : "")
-        : (n.state !== "ongoing" ? "The game is over: " : "Follows from your marks on the lines after it: ") + POS_MARK_TITLE[a.mark];
+        : (n.state !== "ongoing" ? "The game is over: "
+          : a.twin ? `Follows from your marks on the lines after the same position (${lineText(a.twin)}): `
+          : "Follows from your marks on the lines after it: ") + POS_MARK_TITLE[a.mark];
       label.append(p);
     }
     el.append(label);

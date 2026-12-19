@@ -13,6 +13,7 @@ function node(parent: GNode | null, san = "x", fen = ""): GNode {
     state: "ongoing", lastMove: null, score: null, analysed: 0, depth: 0, origin: "seed", attention: false, comment: "",
     moveMark: null, posMark: null, expanded: true, ghost: null,
   };
+  if (!fen) n.fen = `p${n.id}`; // every board its own position, unless given
   parent?.children.push(n);
   return n;
 }
@@ -148,12 +149,11 @@ test("threat: what it wins, as players say it", () => {
 });
 
 test("assess: marks back up by minimax; open lines, attention and unclear block", () => {
-  const W = "p w", B = "p b";
-  const root = node(null, "r", W); // White to move
-  const a = node(root, "a", B);
-  const a1 = node(a, "a1", W);
-  const a2 = node(a, "a2", W);
-  const b = node(root, "b", B);
+  const root = node(null, "r", "r w"); // White to move
+  const a = node(root, "a", "a b");
+  const a1 = node(a, "a1", "a1 w");
+  const a2 = node(a, "a2", "a2 w");
+  const b = node(root, "b", "b b");
   a1.posMark = "+";
   a2.posMark = "0";
   let r = assess(root);
@@ -185,10 +185,10 @@ test("assess: marks back up by minimax; open lines, attention and unclear block"
 });
 
 test("assess: checkmate and stalemate settle themselves; ghosts do not count", () => {
-  const root = node(null, "r", "p b");
-  const m = node(root, "m", "p w");
+  const root = node(null, "r", "r b");
+  const m = node(root, "m", "m w");
   m.state = "checkmate"; // White is mated
-  const s = node(root, "s", "p w");
+  const s = node(root, "s", "s w");
   s.state = "stalemate";
   root.ghost = { ucis: ["x"], text: "", fen: "", san: "", moveNo: "", lastMove: null, state: "ongoing", score: null, depth: 0 };
   const r = assess(root);
@@ -199,19 +199,19 @@ test("assess: checkmate and stalemate settle themselves; ghosts do not count", (
 });
 
 test("chosenLine: from the top of a settled part along the best moves, refuted lines left out", () => {
-  const root = node(null, "r", "p w");
-  const e4 = node(root, "e4", "p b");
-  const e5 = node(e4, "e5", "p w");
-  const nf3 = node(e5, "Nf3", "p b");
-  const e6 = node(e4, "e6", "p w");
-  const d4 = node(e6, "d4", "p b");
+  const root = node(null, "r", "r w");
+  const e4 = node(root, "e4", "e4 b");
+  const e5 = node(e4, "e5", "e5 w");
+  const nf3 = node(e5, "Nf3", "Nf3 b");
+  const e6 = node(e4, "e6", "e6 w");
+  const d4 = node(e6, "d4", "d4 b");
   nf3.posMark = "+";
   d4.posMark = "0";
   let line = chosenLine(root, assess(root));
   assert.deepEqual([...line].map((n) => n.san).sort(), ["d4", "e4", "e6"]);
   // With the root open (another line without a mark), the settled part below 1.e4 still
   // shows its choice.
-  node(root, "c4", "p b");
+  node(root, "c4", "c4 b");
   line = chosenLine(root, assess(root));
   assert.deepEqual([...line].map((n) => n.san).sort(), ["d4", "e6"]);
 });
@@ -272,9 +272,9 @@ test("showInGrid: opens the collapsed lines on the way to a board, and no others
 });
 
 test("assess: a move marked not needed is left out (a cutoff by hand)", () => {
-  const root = node(null, "r", "p w"); // White to move
-  const good = node(root, "good", "p b");
-  const other = node(root, "other", "p b");
+  const root = node(null, "r", "r w"); // White to move
+  const good = node(root, "good", "good b");
+  const other = node(root, "other", "other b");
   good.posMark = "+";
   assert.equal(assess(root).get(root)!.mark, null); // "other" is open
   other.cut = true;
@@ -335,11 +335,11 @@ test("sortByMarks: best move for the side to move first, only where every move h
   }
 
   // Marks that follow from later moves count; equal ones keep their order; "not needed" goes last.
-  const root = node(null, "r", "p w");
+  const root = node(null, "r", "r w");
   const cut = add(root, "cut", "p b", null);
   cut.cut = true;
   add(root, "e1", "p b", "0");
-  const d = node(root, "d", "p b"); // Black chooses: worth +/-
+  const d = node(root, "d", "d b"); // Black chooses: worth +/-
   add(d, "x", "p w", "++");
   add(d, "y", "p w", "+/-");
   const e2 = add(root, "e2", "p b", "0");
@@ -375,4 +375,33 @@ test("transpositions: same position on other lines, not a repetition on the same
   assert.deepEqual(t.get(rep), [a3]);
   assert.equal(t.has(a2), false);
   assert.equal(positionKey("8/8 w - e3 4 9"), "8/8 w - e3");
+});
+
+test("assess: a board with no moves after it takes what follows from its twin's lines", () => {
+  const root = node(null, "r", "r w");
+  const a = node(root, "a", "a b");
+  const ab = node(a, "ab", "X w"); // A B: lines after it
+  const abc1 = node(ab, "c1", "c1 b");
+  const abc2 = node(ab, "c2", "c2 b");
+  abc1.posMark = "+";
+  abc2.posMark = "0";
+  const c = node(root, "c", "c b");
+  const cb = node(c, "cb", "X w"); // C B: the same position, nothing after it
+  let r = assess(root);
+  assert.equal(r.get(cb)!.mark, "+");
+  assert.equal(r.get(cb)!.own, false);
+  assert.equal(r.get(cb)!.twin, ab);
+  assert.equal(r.get(c)!.derived, "+"); // and it goes up its own line
+  // An own mark wins; a twin with an open line gives nothing.
+  abc2.posMark = null;
+  r = assess(root);
+  assert.equal(r.get(cb)!.mark, null);
+  cb.posMark = "-";
+  assert.equal(assess(root).get(cb)!.mark, "-");
+  // Two twins without lines after them borrow nothing from each other (no loop).
+  const lone1 = node(root, "l1", "Y b");
+  const x = node(root, "x", "x b");
+  const lone2 = node(x, "l2", "Y b");
+  void lone2;
+  assert.equal(assess(root).get(lone1)!.mark, null);
 });

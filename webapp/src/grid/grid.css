@@ -1226,3 +1226,9 @@
 .ag-twin-go {
   margin-left: var(--space-1);
 }
+.ag-twin-comment {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-style: italic;
+  white-space: pre-wrap;
+}

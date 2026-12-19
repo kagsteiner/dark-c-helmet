@@ -253,10 +253,6 @@ export function transpositions(root: GNode): Map<GNode, GNode[]> {
     if (list) list.push(n);
     else byKey.set(k, [n]);
   });
-  const onLine = (a: GNode, b: GNode) => {
-    for (let p: GNode | null = b; p; p = p.parent) if (p === a) return true;
-    return false;
-  };
   const out = new Map<GNode, GNode[]>();
   for (const list of byKey.values()) {
     if (list.length < 2) continue;
@@ -315,6 +311,9 @@ export interface Assessment {
   /** The children the derived value comes from: the best for the side to move (all of them
    *  on a tie). Empty when nothing is derived. */
   best: GNode[];
+  /** A board with no moves after it that takes its value from the lines after the same
+   *  position elsewhere (a transposition): that board. */
+  twin?: GNode;
 }
 
 /** Backs up the player's position marks by minimax. A position counts as settled with its
@@ -323,14 +322,27 @@ export interface Assessment {
  *  position marked "needs attention", or marked unclear, settles nothing above it. */
 export function assess(root: GNode): Map<GNode, Assessment> {
   const out = new Map<GNode, Assessment>();
+  // Boards by position, for a board with no moves after it: the same position elsewhere may
+  // have lines after it, and what follows from them holds here too.
+  const byKey = new Map<string, GNode[]>();
+  walk(root, (n) => {
+    const k = positionKey(n.fen);
+    const list = byKey.get(k);
+    if (list) list.push(n);
+    else byKey.set(k, [n]);
+  });
+  const busy = new Set<GNode>(); // being worked out: a loop through twins gives nothing
   /** The value passed up: the mark as a number, or null (open). */
   const visit = (n: GNode): number | null => {
+    if (out.has(n)) return passUp(n, out.get(n)!);
+    busy.add(n);
     const all = n.children.map(visit); // every child, also below an open one
     // Moves marked "not needed" are left out.
     const kids = n.children.filter((c) => !c.cut);
     const values = all.filter((_, i) => !n.children[i].cut);
     let derived: PosMark | null = null;
     let best: GNode[] = [];
+    let twin: GNode | undefined;
     if (n.state === "checkmate") derived = n.fen.split(" ")[1] === "w" ? "--" : "++";
     else if (n.state !== "ongoing") derived = "0";
     else if (values.length && values.every((v) => v !== null)) {
@@ -338,13 +350,43 @@ export function assess(root: GNode): Map<GNode, Assessment> {
       const v = (white ? Math.max : Math.min)(...(values as number[]));
       best = kids.filter((_, i) => values[i] === v);
       derived = markOf(v);
+    } else if (!n.children.length) {
+      // No moves after it: the lines after the same position elsewhere.
+      for (const t of byKey.get(positionKey(n.fen))!) {
+        if (t === n || !t.children.length || busy.has(t) || onLine(t, n) || onLine(n, t)) continue;
+        visit(t);
+        const d = out.get(t)!.derived;
+        if (d) {
+          derived = d;
+          twin = t;
+          break;
+        }
+      }
     }
+    busy.delete(n);
     const mark = n.posMark ?? derived;
-    out.set(n, { mark, own: !!n.posMark, derived, best });
-    if (n.attention || !mark) return null;
-    return POS_MARK_ORDER[mark] ?? null;
+    const a: Assessment = { mark, own: !!n.posMark, derived, best, ...(twin ? { twin } : {}) };
+    out.set(n, a);
+    return passUp(n, a);
   };
+  const passUp = (n: GNode, a: Assessment): number | null => (n.attention || !a.mark ? null : POS_MARK_ORDER[a.mark] ?? null);
   visit(root);
+  return out;
+}
+
+/** `b` is `a` or comes after it on the same line. */
+function onLine(a: GNode, b: GNode): boolean {
+  for (let p: GNode | null = b; p; p = p.parent) if (p === a) return true;
+  return false;
+}
+
+/** The other boards with the same position as `n` (not on its own line), in tree order. */
+export function twinsOf(root: GNode, n: GNode): GNode[] {
+  const k = positionKey(n.fen);
+  const out: GNode[] = [];
+  walk(root, (m) => {
+    if (m !== n && positionKey(m.fen) === k && !onLine(m, n) && !onLine(n, m)) out.push(m);
+  });
   return out;
 }
 

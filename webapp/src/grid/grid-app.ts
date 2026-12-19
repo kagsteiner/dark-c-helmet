@@ -28,7 +28,7 @@ import { describeWin, forcingEnd, type LineMove } from "./threat-text.ts";
 import { normalSan, parsePgn, writePgn, type Annotation, type PgnMove } from "./pgn.ts";
 import {
   assess, branchPoint, MOVE_MARK_NAG, MOVE_MARK_TITLE, MOVE_MARKS, POS_MARK_NAG, POS_MARK_TITLE, POS_MARKS, scoreText, scoreValue, showInGrid, sortByMarks,
-  transpositions, walk, whiteScore, type Ghost, type GNode, type MoveMark, type Origin, type PosMark, type Score,
+  transpositions, twinsOf, walk, whiteScore, type Ghost, type GNode, type MoveMark, type Origin, type PosMark, type Score,
 } from "./tree.ts";
 import "./grid.css";
 
@@ -473,7 +473,8 @@ export async function mountGrid(
           <div class="ag-status muted"></div>
           <div class="ag-assess"></div>
           <button class="ag-review-add btn-secondary" hidden></button>
-          <div class="ag-twin" hidden><span class="ag-twin-text"></span> <button class="ag-twin-go btn-secondary">Go there</button></div>
+          <div class="ag-twin" hidden><span class="ag-twin-text"></span> <button class="ag-twin-go btn-secondary">Go there</button>
+            <p class="ag-twin-comment" hidden></p></div>
           <div class="ag-threat"></div>
         </div>
         <div class="ag-next"></div>
@@ -704,6 +705,7 @@ export async function mountGrid(
       // boards flash.
       const twins = isNew ? transpositions(root).get(c) : undefined;
       transposedInto = twins ? c : null;
+      if (twins) takeFromTwins(c, twins);
       select(c);
       if (twins) grid.pulse([c, ...twins]);
       pump();
@@ -711,6 +713,22 @@ export async function mountGrid(
     targetOnly: () => settings().targetOnly,
   });
   input.setMode("move");
+
+  /** A new board with a position already in the grid: it takes over the position mark and
+   *  the engine's evaluation (not the comment, the move mark or other marks: those are about
+   *  the line). */
+  function takeFromTwins(n: GNode, twins: GNode[]): void {
+    if (!n.posMark) n.posMark = twins.find((t) => t.posMark)?.posMark ?? null;
+    for (const t of twins) shareEval(t, n);
+  }
+
+  /** `to` takes `from`'s evaluation if it is deeper than its own (the same position). */
+  function shareEval(from: GNode, to: GNode): void {
+    if (!from.analysed || from.state !== "ongoing" || (from.depth <= to.depth && to.analysed)) return;
+    to.score = from.score;
+    to.depth = from.depth;
+    to.analysed = Math.max(to.analysed, from.analysed) as 1 | 2;
+  }
 
   /** The board just reached by a new move that transposes into another line. */
   let transposedInto: GNode | null = null;
@@ -769,7 +787,16 @@ export async function mountGrid(
     box.classList.toggle("fresh", fresh);
     const more = twins.length > 1 ? ` (and ${twins.length - 1} more)` : "";
     const next = grid.nextTwin(n)!;
-    $(".ag-twin-text").textContent = (fresh ? "Transposes: same position as after " : "Same position as after ") + lineText(next) + more + ".";
+    let text = (fresh ? "Transposes: same position as after " : "Same position as after ") + lineText(next) + more + ".";
+    // Marks set apart (e.g. in an imported game) that disagree: say so, change nothing.
+    const other = twins.find((t) => t.posMark && t.posMark !== n.posMark);
+    if (other?.posMark) text += ` There you marked it ${other.posMark}.`;
+    $(".ag-twin-text").textContent = text;
+    // The comment stays with its line (it may be about the move order): shown, not copied.
+    const said = twins.find((t) => t.comment.trim());
+    const c = $(".ag-twin-comment");
+    c.hidden = !said;
+    if (said) c.textContent = `On the other line (${lineText(said)}): ${said.comment.trim()}`;
   }
 
   /** The strip for the game this analysis belongs to: whose move it is, the move to play
@@ -820,7 +847,10 @@ export async function mountGrid(
     draw();
   });
   segment($(".ag-pos-marks"), POS_MARKS, POS_MARK_TITLE, (m) => {
-    selected.posMark = selected.posMark === m ? null : (m as PosMark);
+    // The mark judges the position: every board with the same position gets it.
+    const mark = selected.posMark === m ? null : (m as PosMark);
+    selected.posMark = mark;
+    for (const t of twinsOf(root, selected)) t.posMark = mark;
     persist();
     draw();
   });
@@ -848,6 +878,7 @@ export async function mountGrid(
     $(".ag-score").textContent = [a.mark ?? "", engineOn ? scoreText(n.score, n.state) : ""].filter(Boolean).join("  ");
     let note = "";
     if (a.own && a.derived && a.derived !== a.mark) note = `Your lines after it say ${a.derived}.`;
+    else if (!a.own && a.mark && a.twin) note = `${a.mark} follows from your marks on the lines after the same position elsewhere (${lineText(a.twin)}).`;
     else if (!a.own && a.mark && n.state === "ongoing") note = `${a.mark} follows from your marks on the lines after it.`;
     if (n.attention && a.mark) note = (note ? note + " " : "") + "Needs attention: counts for nothing before it until you remove the mark.";
     if (n.cut) note = "Not needed: the marks before it leave this move out.";
@@ -2184,6 +2215,7 @@ export async function mountGrid(
           if (job.deep) teachBook(job.node, r.result);
         }
         job.node.analysed = job.deep ? 2 : (Math.max(job.node.analysed, 1) as 1 | 2);
+        for (const t of twinsOf(root, job.node)) shareEval(job.node, t);
         persist();
         draw();
       }
