@@ -20,7 +20,7 @@ import { icons } from "../ui/icons.ts";
 import { Board, pieceUrl } from "../ui/board.ts";
 import { MoveInput } from "../ui/move-input.ts";
 import { features } from "./features.ts";
-import { GridView, materialView } from "./grid-view.ts";
+import { GridView, lineText, materialView } from "./grid-view.ts";
 import { REVIEW_SECONDS, reviewCp, reviewMarks, wantsCorrection } from "./game-review.ts";
 import { currentAnalysis, deleteAnalysis, kindOf, listAnalyses, newId, saveAnalysis, type Analysis, type AnalysisKind, type SavedNode } from "./library.ts";
 import { overMarks, squarePos, underMarks } from "./marks.ts";
@@ -28,7 +28,7 @@ import { describeWin, forcingEnd, type LineMove } from "./threat-text.ts";
 import { normalSan, parsePgn, writePgn, type Annotation, type PgnMove } from "./pgn.ts";
 import {
   assess, branchPoint, MOVE_MARK_NAG, MOVE_MARK_TITLE, MOVE_MARKS, POS_MARK_NAG, POS_MARK_TITLE, POS_MARKS, scoreText, scoreValue, showInGrid, sortByMarks,
-  walk, whiteScore, type Ghost, type GNode, type MoveMark, type Origin, type PosMark, type Score,
+  transpositions, walk, whiteScore, type Ghost, type GNode, type MoveMark, type Origin, type PosMark, type Score,
 } from "./tree.ts";
 import "./grid.css";
 
@@ -473,6 +473,7 @@ export async function mountGrid(
           <div class="ag-status muted"></div>
           <div class="ag-assess"></div>
           <button class="ag-review-add btn-secondary" hidden></button>
+          <div class="ag-twin" hidden><span class="ag-twin-text"></span> <button class="ag-twin-go btn-secondary">Go there</button></div>
           <div class="ag-threat"></div>
         </div>
         <div class="ag-next"></div>
@@ -663,6 +664,10 @@ export async function mountGrid(
       panelTop();
     },
     menu: (n, kind, x, y) => openMenu(n, kind, x, y),
+    jump: (n) => {
+      select(n);
+      panelTop();
+    },
     hanging: (fen) => {
       if (locked) return [];
       rules.setFen(fen, chess960);
@@ -691,17 +696,27 @@ export async function mountGrid(
         if (c) select(c);
         return;
       }
+      const isNew = !selected.children.some((k) => k.uci === uci);
       const c = child(selected, uci, "user");
       if (!c) return;
       persist();
+      // A new move that reaches a position already in the grid: say so, and let the other
+      // boards flash.
+      const twins = isNew ? transpositions(root).get(c) : undefined;
+      transposedInto = twins ? c : null;
       select(c);
+      if (twins) grid.pulse([c, ...twins]);
       pump();
     },
     targetOnly: () => settings().targetOnly,
   });
   input.setMode("move");
 
+  /** The board just reached by a new move that transposes into another line. */
+  let transposedInto: GNode | null = null;
+
   function select(n: GNode): void {
+    if (n !== transposedInto) transposedInto = null;
     // A board in a hidden or collapsed line (reached with a move on the large board, a move
     // button or the arrow keys): the line shows again.
     if (showInGrid(n)) persist();
@@ -742,6 +757,19 @@ export async function mountGrid(
       drawGame();
       drawReview();
     });
+  }
+
+  /** The same position on other lines: where, and a button to go there. */
+  function drawTwin(n: GNode): void {
+    const box = $(".ag-twin");
+    const twins = grid.twins.get(n);
+    box.hidden = !twins;
+    if (!twins) return;
+    const fresh = transposedInto === n;
+    box.classList.toggle("fresh", fresh);
+    const more = twins.length > 1 ? ` (and ${twins.length - 1} more)` : "";
+    const next = grid.nextTwin(n)!;
+    $(".ag-twin-text").textContent = (fresh ? "Transposes: same position as after " : "Same position as after ") + lineText(next) + more + ".";
   }
 
   /** The strip for the game this analysis belongs to: whose move it is, the move to play
@@ -841,6 +869,7 @@ export async function mountGrid(
       if (n.moveMark && n.moveMark !== n.engineMark) note += ` You marked it ${n.moveMark}.`;
     }
     $(".ag-assess").textContent = note.trim();
+    drawTwin(n);
     let status = "";
     if (n.state !== "ongoing") status = n.state;
     else if (engineOn) {
@@ -1949,6 +1978,10 @@ export async function mountGrid(
   }
 
   $(".ag-review-run").addEventListener("click", () => (reviewing ? stopReview() : startReview()));
+  $(".ag-twin-go").addEventListener("click", () => {
+    const next = grid.nextTwin(selected);
+    if (next) select(next);
+  });
   $(".ag-review-add").addEventListener("click", () => {
     const c = addCorrection(selected);
     if (!c) return;

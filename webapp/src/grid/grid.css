@@ -1175,3 +1175,54 @@
   width: 7em;
   margin-left: var(--space-2);
 }
+
+/* Transpositions: the same position on another line. The badge sits above the board's top
+   left corner (the alternatives badge has the right one); one colour per position. */
+.gc-twin {
+  position: absolute;
+  left: 10px; /* bar and gap */
+  top: -25px;
+  min-width: 22px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  line-height: 16px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: var(--weight-strong);
+  z-index: 1;
+  background: var(--tw);
+}
+.tw-0 { --tw: #7c4dbd; }
+.tw-1 { --tw: #1f8a8a; }
+.tw-2 { --tw: #c0407a; }
+.tw-3 { --tw: #4a6fd1; }
+.tw-4 { --tw: #8a6a1f; }
+.tw-5 { --tw: #3f8a3a; }
+
+.gc.twin-hl .mb {
+  outline: 3px dashed var(--tw);
+  outline-offset: 3px;
+}
+
+@keyframes twin-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  30% { box-shadow: 0 0 0 6px var(--tw); }
+}
+.gc.twin-pulse .mb {
+  animation: twin-pulse 0.8s ease-in-out 2;
+}
+
+.ag-twin {
+  margin-top: var(--space-1);
+  font-size: var(--text-small);
+}
+.ag-twin.fresh {
+  padding: var(--space-1) var(--space-2);
+  border-left: 3px solid #7c4dbd;
+  background: color-mix(in srgb, #7c4dbd 12%, transparent);
+  border-radius: 4px;
+}
+.ag-twin-go {
+  margin-left: var(--space-1);
+}

@@ -237,6 +237,37 @@ export function walk(n: GNode, f: (n: GNode) => void): void {
   for (const c of n.children) walk(c, f);
 }
 
+/** The position without the move counters: pieces, side to move, castling rights and the
+ *  en-passant square (the rules module writes it only when a capture there is possible). */
+export function positionKey(fen: string): string {
+  return fen.split(" ").slice(0, 4).join(" ");
+}
+
+/** Transpositions: for each board, the other boards in the tree with the same position, in
+ *  tree order. A board earlier or later on its own line (a repetition) does not count. */
+export function transpositions(root: GNode): Map<GNode, GNode[]> {
+  const byKey = new Map<string, GNode[]>();
+  walk(root, (n) => {
+    const k = positionKey(n.fen);
+    const list = byKey.get(k);
+    if (list) list.push(n);
+    else byKey.set(k, [n]);
+  });
+  const onLine = (a: GNode, b: GNode) => {
+    for (let p: GNode | null = b; p; p = p.parent) if (p === a) return true;
+    return false;
+  };
+  const out = new Map<GNode, GNode[]>();
+  for (const list of byKey.values()) {
+    if (list.length < 2) continue;
+    for (const n of list) {
+      const twins = list.filter((m) => m !== n && !onLine(m, n) && !onLine(n, m));
+      if (twins.length) out.set(n, twins);
+    }
+  }
+  return out;
+}
+
 /** Evaluation that fills the bar completely (pawns). */
 export const BAR_FULL = 8;
 

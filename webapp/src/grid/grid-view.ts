@@ -9,8 +9,8 @@ import { pieceUrl } from "../ui/board.ts";
 import { features, type Features, type PieceType } from "./features.ts";
 import { overMarks, squarePos, underMarks } from "./marks.ts";
 import {
-  alternatives, assess, barFraction, chosenLine, hiddenLine, layout, MOVE_MARK_TITLE, POS_MARK_BAR, POS_MARK_TITLE, scoreText, type Assessment,
-  type Cell, type GNode,
+  alternatives, assess, barFraction, chosenLine, hiddenLine, layout, MOVE_MARK_TITLE, POS_MARK_BAR, POS_MARK_TITLE, positionKey, scoreText,
+  transpositions, walk, type Assessment, type Cell, type GNode,
 } from "./tree.ts";
 
 export interface GridCallbacks {
@@ -24,7 +24,12 @@ export interface GridCallbacks {
   show(node: GNode): void;
   /** The context menu (right click) for a board, a hidden line or a folded engine line. */
   menu(node: GNode, kind: "board" | "hidden" | "ghost", x: number, y: number): void;
+  /** Goes to another board with the same position (a transposition). */
+  jump(node: GNode): void;
 }
+
+/** Colours of the transposition badges: the boards of one position share one. */
+const TWIN_COLOURS = 6;
 
 const BAR = 7; // evaluation bar width
 const BAR_GAP = 3;
@@ -52,6 +57,12 @@ export class GridView {
   played: Set<GNode> = new Set();
   private cb: GridCallbacks;
   private cache = new Map<string, { placement: Placement; fx: Features; hanging: number[] }>();
+  /** For each board, the other boards with the same position (from the last drawing). */
+  twins = new Map<GNode, GNode[]>();
+  /** Tree order of the boards, for "the next twin". */
+  private order = new Map<GNode, number>();
+  /** Colour of each transposed position, in the order they first appear. */
+  private twinColour = new Map<string, number>();
 
   constructor(cb: GridCallbacks) {
     this.cb = cb;
@@ -87,6 +98,14 @@ export class GridView {
 
   render(root: GNode, selected: GNode): void {
     const { cells, rows, cols } = layout(root, this.hints);
+    this.twins = transpositions(root);
+    this.order.clear();
+    walk(root, (n) => this.order.set(n, this.order.size));
+    this.twinColour.clear();
+    walk(root, (n) => {
+      const k = positionKey(n.fen);
+      if (this.meeting(n).length && !this.twinColour.has(k)) this.twinColour.set(k, this.twinColour.size % TWIN_COLOURS);
+    });
     const W = this.cellW;
     const H = this.cellH;
     const S = this.size;
@@ -189,6 +208,12 @@ export class GridView {
         this.cb.toggle(n);
       });
       el.append(badge);
+    }
+
+    const twins = this.meeting(n);
+    if (twins.length) {
+      el.classList.add("tw-" + this.twinColour.get(positionKey(n.fen)));
+      el.append(this.twinBadge(n, twins));
     }
 
     // Line 1, the player's: the move with its mark; the position mark.
@@ -446,6 +471,56 @@ export class GridView {
     return [pill, el];
   }
 
+  /** The same position on other lines: a badge in the colour of the position. Hover lights up
+   *  all its boards; a click goes to the next one. */
+  private twinBadge(n: GNode, twins: GNode[]): HTMLElement {
+    const b = document.createElement("button");
+    b.className = "gc-twin";
+    b.textContent = twins.length > 1 ? `⇄${twins.length}` : "⇄";
+    const lines = twins.slice(0, 4).map((t) => "• " + lineText(t));
+    if (twins.length > 4) lines.push(`• … ${twins.length - 4} more`);
+    b.title = `Same position ${twins.length > 1 ? `in ${twins.length} other lines` : "in another line"}:\n${lines.join("\n")}\nClick: go there`;
+    const light = (on: boolean) => {
+      for (const t of [n, ...twins]) this.inner.querySelector(`.gc[data-id="${t.id}"]`)?.classList.toggle("twin-hl", on);
+    };
+    b.addEventListener("mouseenter", () => light(true));
+    b.addEventListener("mouseleave", () => light(false));
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const at = this.order.get(n)!;
+      this.cb.jump(twins.find((t) => this.order.get(t)! > at) ?? twins[0]);
+    });
+    return b;
+  }
+
+  /** The twins of a board where its line meets theirs. Not the boards after, where both lines
+   *  simply go on with the same moves: they get no badge. */
+  private meeting(n: GNode): GNode[] {
+    const twins = this.twins.get(n) ?? [];
+    return twins.filter((t) => !n.parent || !t.parent || positionKey(n.parent.fen) !== positionKey(t.parent.fen));
+  }
+
+  /** The next board with the same position, in tree order (round). */
+  nextTwin(n: GNode): GNode | null {
+    const twins = this.twins.get(n);
+    if (!twins) return null;
+    const at = this.order.get(n)!;
+    return twins.find((t) => this.order.get(t)! > at) ?? twins[0];
+  }
+
+  /** Lets the boards of these nodes flash once (after the next drawing). */
+  pulse(nodes: GNode[]): void {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      for (const t of nodes) {
+        const el = this.inner.querySelector(`.gc[data-id="${t.id}"]`);
+        if (!el) continue;
+        el.classList.remove("twin-pulse");
+        void (el as HTMLElement).offsetWidth;
+        el.classList.add("twin-pulse");
+      }
+    }));
+  }
+
   /** Scrolls so the board of this node is visible. */
   /** `center`: in the middle of the visible area (when the screen opens), not just inside it. */
   reveal(node: GNode, center = false): void {
@@ -453,6 +528,13 @@ export class GridView {
     const where = center ? "center" : "nearest";
     el?.scrollIntoView({ block: where, inline: where });
   }
+}
+
+/** The moves from the start to this board, e.g. "1. d4 e6 2. e4". */
+export function lineText(n: GNode): string {
+  const moves: GNode[] = [];
+  for (let p: GNode | null = n; p?.parent; p = p.parent) moves.unshift(p);
+  return moves.map((m, i) => (i === 0 || m.moveNo.endsWith(".") ? `${m.moveNo} ${m.san}` : m.san)).join(" ");
 }
 
 /** The white part of a bar, growing from White's side (the bottom, or the top when the

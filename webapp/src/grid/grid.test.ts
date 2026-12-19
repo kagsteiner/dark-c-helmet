@@ -4,7 +4,7 @@ import { placementFromFen } from "../chess/fen.ts";
 import { features } from "./features.ts";
 import { normalSan, parsePgn, writePgn } from "./pgn.ts";
 import { describeWin, forcingEnd } from "./threat-text.ts";
-import { assess, barFraction, branchPoint, chosenLine, hiddenLine, layout, showInGrid, sortByMarks, type GNode } from "./tree.ts";
+import { assess, barFraction, branchPoint, chosenLine, hiddenLine, layout, positionKey, showInGrid, sortByMarks, transpositions, type GNode } from "./tree.ts";
 
 let id = 0;
 function node(parent: GNode | null, san = "x", fen = ""): GNode {
@@ -356,4 +356,23 @@ test("sortByMarks: best move for the side to move first, only where every move h
     open();
     assert.equal(sortByMarks(root, none), 0);
   }
+});
+
+test("transpositions: same position on other lines, not a repetition on the same line", () => {
+  const A = "pos-a w KQkq - 0 3";
+  const root = node(null, "", "start w KQkq - 0 1");
+  const a1 = node(root, "e4", "p1 b KQkq - 0 1");
+  const a2 = node(a1, "e6", "p2 w KQkq - 0 2");
+  const a3 = node(a2, "d4", A.replace("0 3", "0 2"));
+  const b1 = node(root, "d4", "p3 b KQkq - 0 1");
+  const b2 = node(b1, "e6", "p4 w KQkq - 0 2");
+  const b3 = node(b2, "e4", A); // same position, other move counters
+  const r = node(b3, "x", "p5 b KQkq - 0 3");
+  const rep = node(r, "y", A); // repeats b3 on its own line
+  const t = transpositions(root);
+  assert.deepEqual(t.get(a3), [b3, rep]);
+  assert.deepEqual(t.get(b3), [a3]);
+  assert.deepEqual(t.get(rep), [a3]);
+  assert.equal(t.has(a2), false);
+  assert.equal(positionKey("8/8 w - e3 4 9"), "8/8 w - e3");
 });
