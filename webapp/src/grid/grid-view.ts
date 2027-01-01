@@ -22,7 +22,7 @@ export interface GridCallbacks {
   hanging(fen: string): number[];
   /** Shows a hidden line again. */
   show(node: GNode): void;
-  /** The context menu (right click) for a board, a hidden line or a folded engine line. */
+  /** The context menu (right click, or hold on a touch screen) for a board, a hidden line or a folded engine line. */
   menu(node: GNode, kind: "board" | "hidden" | "ghost", x: number, y: number): void;
   /** Goes to another board with the same position (a transposition). */
   jump(node: GNode): void;
@@ -191,10 +191,7 @@ export class GridView {
 
     const board = this.miniBoard(n, placement, fx, hanging);
     board.addEventListener("click", () => this.cb.select(n));
-    board.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
-      this.cb.menu(n, "board", e.clientX, e.clientY);
-    });
+    onMenu(el, (x, y) => this.cb.menu(n, "board", x, y));
     el.append(board);
 
     const alts = alternatives(n, this.hints);
@@ -381,10 +378,7 @@ export class GridView {
     const board = this.miniBoard({ ...n, lastMove: g.lastMove }, placement, fx, hanging);
     board.title = `Engine line: ${g.text}\nClick: unfold the whole line`;
     board.addEventListener("click", () => this.cb.unfold(n, true));
-    board.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
-      this.cb.menu(n, "ghost", e.clientX, e.clientY);
-    });
+    onMenu(el, (x, y) => this.cb.menu(n, "ghost", x, y));
     el.append(board);
 
     const label = document.createElement("div");
@@ -434,10 +428,7 @@ export class GridView {
     const board = this.miniBoard(end, placement, fx, hanging);
     board.title = `${what}\nClick: show it again`;
     board.addEventListener("click", () => this.cb.show(n));
-    board.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
-      this.cb.menu(n, "hidden", e.clientX, e.clientY);
-    });
+    onMenu(el, (x, y) => this.cb.menu(n, "hidden", x, y));
     el.append(board);
 
     if (branches) {
@@ -530,6 +521,52 @@ export class GridView {
     const where = center ? "center" : "nearest";
     el?.scrollIntoView({ block: where, inline: where });
   }
+}
+
+const HOLD_MS = 500;
+/** A finger that moves further than this (px) scrolls; it does not hold. */
+const HOLD_SLOP = 10;
+
+/** Asks for the context menu of a cell: a right click, or a finger held on it (Safari on the
+ *  iPad sends no "contextmenu" event). Touch events, not pointer events: they keep coming to
+ *  the touched element when a redraw (the engine's results) replaces it meanwhile. */
+function onMenu(el: HTMLElement, open: (x: number, y: number) => void): void {
+  let timer = 0;
+  let held = false; // this touch has opened the menu
+  let x = 0;
+  let y = 0;
+  const stop = () => clearTimeout(timer);
+  el.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    stop();
+    if (held) return; // Android sends this too, after a hold
+    held = e.pointerType === "touch";
+    open(e.clientX, e.clientY);
+  });
+  el.addEventListener("touchstart", (e) => {
+    stop();
+    held = false;
+    if (e.touches.length > 1) return;
+    x = e.touches[0].clientX;
+    y = e.touches[0].clientY;
+    timer = window.setTimeout(() => {
+      held = true;
+      open(x, y);
+    }, HOLD_MS);
+  }, { passive: true });
+  el.addEventListener("touchmove", (e) => {
+    if (held) {
+      if (e.cancelable) e.preventDefault(); // scrolling would close the menu
+      return;
+    }
+    const t = e.touches[0];
+    if (Math.hypot(t.clientX - x, t.clientY - y) > HOLD_SLOP) stop();
+  }, { passive: false });
+  el.addEventListener("touchend", (e) => {
+    stop();
+    if (held && e.cancelable) e.preventDefault(); // no click on what is now under the finger
+  });
+  el.addEventListener("touchcancel", stop);
 }
 
 /** The moves from the start to this board, e.g. "1. d4 e6 2. e4". */

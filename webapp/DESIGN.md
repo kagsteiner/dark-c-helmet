@@ -304,7 +304,7 @@ lines as moves, without the grid. Code: `src/grid/` (`grid-app.ts` builds the sc
   Shown as an outlined mark (own marks are solid), a fainter hatched bar with the engine off,
   and a thick line along the moves the marks choose (all of them on a tie), from the top of
   each settled part of the tree; refuted lines get none. Only own marks go into the PGN.
-- **Context menu (right click):** on a board: needs attention, make main line, hide
+- **Context menu (right click, or hold on a touch screen):** on a board: needs attention, make main line, hide
   line(s), delete from here; on a hidden line: show, make main line, delete; on a folded
   engine line: unfold the next move, unfold all, discard.
 - **Hidden lines:** the player can hide a line from any board on: it is drawn like a folded

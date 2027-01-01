@@ -196,6 +196,10 @@
 .grid-inner {
   position: relative;
   margin-top: 12px; /* the first row's badges sit above its boards */
+  /* Holding a board opens its menu: no text selection or callout. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .grid-lines {
@@ -904,6 +908,18 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .ag-menu {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .ag-menu button {
+    align-items: center;
+    min-height: var(--touch);
+  }
 }
 
 .ag-menu button:hover:not(:disabled),

@@ -545,7 +545,7 @@ export async function mountGrid(
               the engine and "Review the game". The review's marks are framed; yours stay as they
               are.</li>
           </ul>
-          <p><strong>More:</strong> right-click a board to promote, hide or delete a line.</p>
+          <p><strong>More:</strong> right-click a board (touch: hold it) to promote, hide or delete a line.</p>
         </details>
       </aside>
     </main>
@@ -1192,7 +1192,7 @@ export async function mountGrid(
     return more;
   }
 
-  // ---- Context menu (right click on a board in the grid) ----
+  // ---- Context menu (right click or hold on a board in the grid) ----
 
   const menu = document.createElement("div");
   menu.className = "ag-menu";
@@ -1232,9 +1232,13 @@ export async function mountGrid(
 
   const line = () => menu.append(document.createElement("hr"));
 
+  /** Where the grid was scrolled to when the menu opened. */
+  let menuScroll = [0, 0];
+
   /** Shows the filled menu at a point, inside the window also near its right and bottom edges. */
   function showMenu(x: number, y: number): void {
     menu.hidden = false;
+    menuScroll = [grid.el.scrollLeft, grid.el.scrollTop];
     const r = menu.getBoundingClientRect();
     menu.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + "px";
     menu.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + "px";
@@ -1308,7 +1312,10 @@ export async function mountGrid(
   document.addEventListener("pointerdown", onMenuAway, true);
   window.addEventListener("blur", closeMenu);
   window.addEventListener("resize", closeMenu);
-  grid.el.addEventListener("scroll", closeMenu);
+  grid.el.addEventListener("scroll", () => {
+    // Not for the scroll that brought the menu's own board into view: its event comes late.
+    if (grid.el.scrollLeft !== menuScroll[0] || grid.el.scrollTop !== menuScroll[1]) closeMenu();
+  });
 
   $(".ag-attention").addEventListener("click", () => toggleAttention(selected));
   // The move is played in the game, then back to the game screen, where the engine replies.
@@ -1772,7 +1779,7 @@ export async function mountGrid(
     if (k === "game") {
       const ok = confirm(
         "Make this a correspondence game? Its main line is then the game: mark the moves played so far " +
-          "(right-click the last one: \"Played in the game\"). While the game goes on there is no engine and nothing computed.",
+          "(right-click or hold the last one: \"Played in the game\"). While the game goes on there is no engine and nothing computed.",
       );
       if (!ok) {
         kindSel.value = kind;
@@ -1974,7 +1981,7 @@ export async function mountGrid(
     }
     if (!reviewInfo) {
       text.textContent = played === 0
-        ? "Mark the moves played in the game (right-click the last one: \"Played in the game\"), then the engine can review them."
+        ? "Mark the moves played in the game (right-click or hold the last one: \"Played in the game\"), then the engine can review them."
         : `The engine looks at all ${played + 1} positions of the game (about ${minutes((played + 1) * reviewSeconds)}), ` +
           "marks the weak moves next to your own marks and adds the better move after each mistake. Your marks and lines stay as they are.";
       return;
